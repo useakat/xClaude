@@ -40,7 +40,7 @@ python3 scripts/fetch_x_reactions.py "<URL または tweet_id>" --estimate
 - `estimate_usd_upper` が **$3 以下** → 確認なしで STEP 2 へ
 - **$3 を超える** → 件数と概算費用（見積もり〜上振れ目安）をよーんに伝え、実行してよいか確認してから STEP 2 へ
 
-単価（2026-11 時点・[X API 料金表](https://docs.x.com/x-api/getting-started/pricing)）: 投稿 1 件 $0.005、ユーザー情報 1 件 $0.010。
+単価（2026-11 時点・[X API 料金表](https://docs.x.com/x-api/getting-started/pricing)）: 投稿 1 件 0.005 ドル、ユーザー情報 1 件 0.010 ドル。
 
 ## STEP 2: 取得する
 
