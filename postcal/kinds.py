@@ -39,6 +39,16 @@ WEEKLY_PLAN = {
 # 決まっていないので、計画枠では「リライト」とだけ出す（新規予約画面は rewrite_short を初期値にして開く）
 PLAN_LABELS = {"rewrite_short": "リライト"}
 
+# カレンダーの「短文作成」「リライト作成」ボタンが起動するクラウド routine（claude.ai の scheduled task）。
+# キー -> (ボタンの表示名, routine の ID)。起動は postcal/app.py が routine の API トリガー（/fire）を呼ぶ。
+# 起動用トークンは routine ごとに claude.ai の画面で発行し、postcal/data/routine_tokens.json（git 管理外）に置く:
+#   {"short": "sk-ant-oat01-...", "rewrite": "sk-ant-oat01-..."}
+# routine は予約ファイルを push するだけで、下書きの仮枠は従来どおり postcal_import.py が最寄りの空き枠に入れる
+ROUTINES = {
+    "short":   ("短文作成",     "trig_018f2gJJwYQ46UifKPtXjq27"),   # z01 X短文投稿 原稿作成
+    "rewrite": ("リライト作成", "trig_01Jn62j264FebEPFm4Az1mNP"),   # X リライト投稿 原稿作成（writer-xrewrite）
+}
+
 MB = 1024 * 1024
 # 拡張子 → 上限バイト。webp は tweepy の MIME 判定（mimetypes）が None を返して落ちるので受け付けない
 IMAGE_EXT = {"png": 5 * MB, "jpg": 5 * MB, "jpeg": 5 * MB, "gif": 15 * MB}

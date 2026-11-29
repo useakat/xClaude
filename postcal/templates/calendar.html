@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ year }}年{{ month }}月 — postcal{% endblock %}
 {% block body %}
-{% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+{% if msg %}<div class="flash">{{ msg }}{% if msg_session %} <a href="{{ msg_session }}" target="_blank" rel="noopener noreferrer">セッションを開く</a>{% endif %}</div>{% endif %}
 
 <div class="month-nav">
   <a href="/?month={{ prev_month }}">‹ 前月</a>
@@ -9,12 +9,20 @@
   <a href="/?month={{ next_month }}">翌月 ›</a>
 </div>
 
-<form class="import-bar" method="post" action="/import"
-      onsubmit="var b=this.querySelector('button'); b.disabled=true; b.textContent='更新中…';">
-  <input type="hidden" name="month" value="{{ '%04d-%02d'|format(year, month) }}">
-  <button class="btn small" type="submit" title="予約ファイルを今すぐ取り込む（通常は 10 分ごとに自動実行）">↻ 更新</button>
-  <small class="muted">予約ファイルを今すぐ反映（通常は 10 分ごと）</small>
-</form>
+<div class="action-bar">
+  <form method="post" action="/import"
+        onsubmit="var b=this.querySelector('button'); b.disabled=true; b.textContent='更新中…';">
+    <input type="hidden" name="month" value="{{ '%04d-%02d'|format(year, month) }}">
+    <button class="btn small" type="submit" title="予約ファイルを今すぐ取り込む（通常は 10 分ごとに自動実行）">↻ 更新</button>
+  </form>
+  {% for key, (label, trig) in routines.items() %}
+  <form method="post" action="/routines/{{ key }}/run"
+        onsubmit="if(!confirm('{{ label }}の routine を起動しますか？（原稿ができるまで 10〜15 分ほど）')) return false; var b=this.querySelector('button'); b.disabled=true; b.textContent='起動中…';">
+    <input type="hidden" name="month" value="{{ '%04d-%02d'|format(year, month) }}">
+    <button class="btn small" type="submit" title="routine を起動して原稿を作る。できた原稿は下書きとして最寄りの空き枠に入る（投稿はされない）">＋ {{ label }}</button>
+  </form>
+  {% endfor %}
+</div>
 
 <div class="legend">
   <span class="chip draft">下書き（未予約）</span>

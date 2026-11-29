@@ -9,10 +9,14 @@
 公開: Caddy が post.usephys.net → 127.0.0.1:8787（/m/* 以外は Basic 認証）。
 """
 import calendar
+import json
 import os
 import re
 import shutil
 import subprocess
+import time
+import urllib.error
+import urllib.request
 import uuid
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
@@ -106,10 +110,14 @@ async def calendar_view(request: Request):
     rows = [p for p in shown if first.isoformat() <= p["post_date"] <= last.isoformat()]
     prev_m = (first - timedelta(days=1)).strftime("%Y-%m")
     next_m = (last + timedelta(days=1)).strftime("%Y-%m")
+    session_url = request.query_params.get("session", "")
+    if not SESSION_URL_RE.match(session_url):   # 画面にリンクとして出すので claude.ai のセッションだけ通す
+        session_url = ""
     ctx = ctx_common(request)
     ctx.update({"year": y, "month": m, "weeks": weeks, "by_date": by_date, "rows": rows,
                 "today": today, "prev_month": prev_m, "next_month": next_m,
-                "msg": request.query_params.get("msg", "")})
+                "msg": request.query_params.get("msg", ""), "routines": kinds.ROUTINES,
+                "msg_session": session_url})
     return templates.TemplateResponse(request, "calendar.html", ctx)
 
 
@@ -404,6 +412,63 @@ async def import_now(request: Request):
     return RedirectResponse(f"/?month={month}&msg={quote(msg)}", status_code=303)
 
 
+# ---------------- routine の起動（「短文作成」「リライト作成」ボタン） ----------------
+
+ROUTINE_FIRE_BASE = os.environ.get("POSTCAL_ROUTINE_FIRE_BASE", "https://api.anthropic.com").rstrip("/")
+ROUTINE_TOKENS_PATH = os.environ.get("POSTCAL_ROUTINE_TOKENS") or os.path.join(db.DATA_DIR, "routine_tokens.json")
+ROUTINE_COOLDOWN = 120   # 秒。同じ routine の連打（二重起動）を防ぐ
+SESSION_URL_RE = re.compile(r"^https://claude\.ai/code/session_[A-Za-z0-9_-]+$")
+_routine_last_fired = {}   # キー -> 最後に起動した時刻（time.monotonic）
+
+
+def _fire_routine(key: str):
+    """routine を API トリガーで起動する。戻り値は (画面に出す結果文, セッション URL か空文字)。
+
+    原稿を作って予約ファイルを push するところまでが routine の仕事で、X への投稿はしない。
+    """
+    label, trig_id = kinds.ROUTINES[key]
+    try:
+        with open(ROUTINE_TOKENS_PATH, encoding="utf-8") as f:
+            token = (json.load(f).get(key) or "").strip()
+    except (OSError, ValueError):
+        token = ""
+    if not token:
+        return f"{label}: 起動用トークンが未設定です（postcal/data/routine_tokens.json の \"{key}\"）", ""
+    wait = ROUTINE_COOLDOWN - (time.monotonic() - _routine_last_fired.get(key, -ROUTINE_COOLDOWN))
+    if wait > 0:
+        return f"{label}: 起動したばかりです。{int(wait) + 1} 秒待ってから押してください", ""
+    req = urllib.request.Request(
+        f"{ROUTINE_FIRE_BASE}/v1/claude_code/routines/{trig_id}/fire", data=b"{}", method="POST",
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json",
+                 "anthropic-version": "2023-06-01", "anthropic-beta": "experimental-cc-routine-2026-04-01"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            body = json.loads(resp.read().decode("utf-8", "replace") or "{}")
+    except urllib.error.HTTPError as e:
+        hint = {401: "トークンが無効です", 403: "トークンが無効です", 404: "routine が見つかりません",
+                429: "起動回数の上限です。時間をおいてください"}.get(e.code, "")
+        return f"{label}: 起動に失敗しました（HTTP {e.code}{' ' + hint if hint else ''}）", ""
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        return f"{label}: 起動に失敗しました（{str(e)[:120]}）", ""
+    _routine_last_fired[key] = time.monotonic()
+    url = body.get("claude_code_session_url") or ""
+    if not SESSION_URL_RE.match(url):
+        url = ""
+    return f"{label}: routine を起動しました。原稿ができると下書きが入ります（10〜15 分ほど。「更新」ですぐ反映）", url
+
+
+async def run_routine(request: Request):
+    key = request.path_params["key"]
+    if key not in kinds.ROUTINES:
+        return PlainTextResponse("not found", status_code=404)
+    msg, url = await run_in_threadpool(_fire_routine, key)
+    month = (await request.form()).get("month") or ""
+    if not re.fullmatch(r"\d{4}-\d{2}", month):
+        month = today_jst().strftime("%Y-%m")
+    return RedirectResponse(f"/?month={month}&msg={quote(msg)}" + (f"&session={quote(url, safe='')}" if url else ""),
+                            status_code=303)
+
+
 async def healthz(request: Request):
     return PlainTextResponse("ok")
 
@@ -418,6 +483,7 @@ routes = [
     Route("/posts/{post_id:int}", update_post, methods=["POST"]),
     Route("/posts/{post_id:int}/delete", delete_post, methods=["POST"]),
     Route("/import", import_now, methods=["POST"]),
+    Route("/routines/{key}/run", run_routine, methods=["POST"]),
     Route("/healthz", healthz),
     Mount("/m", StaticFiles(directory=db.MEDIA_DIR), name="media"),       # 公開（Threads が取得）
     Mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static"),
