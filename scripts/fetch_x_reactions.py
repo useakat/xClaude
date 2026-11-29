@@ -26,6 +26,7 @@
     途中だった工程は「取得済みの最も古い投稿より前」だけを検索する（検索結果は新しい順に返るため）
   - --with-users / --include-own は最初の実行の指定を引き継ぐ（再開時の指定は無視）
   - 未完了の状態ファイルがあるのに --resume なしで実行すると止まる。最初から取り直すなら --fresh
+  - 全件取得が完了したら、状態ファイルは自動で削除する（未完了のときは再開用に残す）
 
 出力:
   outputs/x-reactions/<tweet_id>_reactions.csv（既存なら _v2, _v3 ...）
@@ -364,7 +365,13 @@ def main() -> int:
     complete = all(p["status"] == "complete" for p in phases.values())
     counts = {k: sum(1 for r in rows if r[0] == k) for k in (TYPE_REPLY_DIRECT, TYPE_REPLY_TREE, TYPE_QUOTE)}
     if complete:
-        log(f"全件取得が完了しました。状態ファイルは不要です（削除してよい）: {state_path}")
+        # 全件取得できたら途中経過は不要なので削除する（CSV は書き出し済み）
+        state_path.unlink(missing_ok=True)
+        try:
+            state_path.parent.rmdir()  # 空になった場合だけ消える
+        except OSError:
+            pass
+        log("全件取得が完了しました（状態ファイルは削除済み）")
     else:
         log("未取得があります。続きは --resume で取得できます")
     print(json.dumps({
@@ -378,7 +385,7 @@ def main() -> int:
         "read_posts": read_posts,
         "read_users": read_users,
         "cost_usd_approx": round(read_posts * PRICE_POST + read_users * PRICE_USER, 2),
-        "state": str(state_path),
+        "state": None if complete else str(state_path),
     }, ensure_ascii=False))
     return 0 if complete else 2
 

@@ -42,7 +42,7 @@ python3 scripts/fetch_x_reactions.py "<URL または tweet_id>" [--with-users] [
 - 出力先: `outputs/x-reactions/<tweet_id>_reactions.csv`（同名があれば `_v2`, `_v3` …）
 - 標準出力の最終行が JSON サマリー（`rows` / `counts` / `complete` / `cost_usd_approx`）
 - 終了コード `0` = 全件取得、`2` = 途中で停止（取得済み分は CSV に書き出し済み・続きから再開できる）
-- 1ページごとに途中経過を `logs/fetch_x_reactions_state/<tweet_id>.json` に保存する
+- 1ページごとに途中経過を `logs/fetch_x_reactions_state/<tweet_id>.json` に保存する。全件取得が完了すると、スクリプトがこの状態ファイルを自動で削除する（未完了のときだけ再開用に残る）
 
 **終了コード 2 のとき**は、`status` で原因を切り分け、取得済み件数と原因をよーんに伝えて、続きを取得してよいか確認する。承認されたら `--resume` で続きから取得する（取得済み分は読み直さないので二重課金にならない）。
 
@@ -59,7 +59,7 @@ python3 scripts/fetch_x_reactions.py "<URL または tweet_id>" --resume [--max-
 
 - 再開後の CSV は、前回分と合わせた全件で新しいファイル（`_v2` …）に書き出される。途中版の CSV は不要なので、削除してよいかよーんに確認する
 - 未完了の状態ファイルが残っているのに `--resume` なしで実行すると、スクリプトはエラーで止まる。**最初から取り直す `--fresh` は全件が再課金になるので、よーんの明示的な指示があるときだけ使う**
-- 全件取得が完了したら状態ファイルは不要（スクリプトは自動削除しない。削除はよーんに確認）
+- **途中で止まったまま続きを取得しないと決まった場合**（よーんが「ここまででよい」と判断したとき）は、残っている状態ファイルを削除して作業を終える：`rm logs/fetch_x_reactions_state/<tweet_id>.json`
 
 ## STEP 3: 渡して報告する
 
