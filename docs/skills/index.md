@@ -15,9 +15,9 @@ description: Claude Code で使用できるスキルの一覧
 | [writer-xnews](/xClaude/skills/writer-xnews/) | writer-xnews スキル |
 | [writer-xonepoint](/xClaude/skills/writer-xonepoint/) | X用ワンポイント解説投稿を1本作成する。受け取ったネタ情報をもとに投稿原稿を生成する。 |
 | [writer-xpost](/xClaude/skills/writer-xpost/) | X投稿用の汎用 writer。投稿テーマと文字数範囲を受け取り、作業フォルダの spec.md/plan.md/brand.md に従って「フォーカス決定→冒頭フック決定→本文作成」を全自動でこなし、X投稿（冒頭フック→本文→締め）を1本作成する。ユーザー確認なし。 |
-| [writer-xpromo](/xClaude/skills/writer-xpromo/) | W002 の公開済み note 記事をランダムに1本選び、140字の販促投稿（本文＋note 導線セルフリプ）を3案作ってよーんに選んでもらい、採用案を予約ファイル（`outputs/scheduled-posts/w007/`）にして push する（postcal が金曜 6:00 枠に自動登録。X への投稿は行わない） |
+| [writer-xpromo](/xClaude/skills/writer-xpromo/) | W002 の公開済み note 記事をランダムに1本選び、140字の販促投稿（本文＋note 導線セルフリプ）を3案作ってよーんに選んでもらい、採用案を予約ファイル（`outputs/scheduled-posts/w007/`）にして push する（postcal に金曜 6:00 枠の仮日時で下書き登録され、よーんが画面で「投稿予約」を押すと投稿される。X への投稿は行わない） |
 | [writer-xqa](/xClaude/skills/writer-xqa/) | X 上の質問への回答投稿を 1 本作成する。長文化を避け、3 段以内・400 字以内に圧縮し、超える内容は note 誘導で切り上げる。 |
-| [writer-xrewrite](/xClaude/skills/writer-xrewrite/) | 過去の伸びた X 投稿（半年以上前・未リライト・グレード S/A 優先、無ければ IMP 1 万以上の上位 20）を 1 本選び、4 要素に分解して「伸びた理由」を特定したうえで、回数で決まる方式（①冒頭を変える→④驚きの軸を変える→②結末先行→③主人公・視点を変える）でリライトし、z01 と同じチェック（reader/fact/critic/brand/yohn）を通して件名【リライト】の Gmail 下書きを 1 本作る。what_id は元の what_id に r を付ける（W001r/W003r/z01r）。ユーザー確認なし全自動。投稿は行わない。 |
+| [writer-xrewrite](/xClaude/skills/writer-xrewrite/) | 過去の伸びた X 投稿（半年以上前・未リライト・IMP 5,000 以上の全候補からランダム）を 1 本選び、4 要素に分解して「伸びた理由」を特定したうえで、回数で決まる方式（①冒頭を変える→④驚きの軸を変える→②結末先行→③主人公・視点を変える）でリライトし、z01 と同じチェック（reader/fact/critic/brand/yohn）を通して予約ファイル（`outputs/scheduled-posts/rewrite/`）を 1 本作って push する（postcal に毎週土曜 20 時枠の仮日時で下書き登録され、よーんが画面で「投稿予約」を押すと投稿される）。what_id は元の what_id に r を付ける（W001r/W003r/z01r）。ユーザー確認なし全自動。投稿は行わない。 |
 | [writer-xselfreply](/xClaude/skills/writer-xselfreply/) | X 本体投稿の直下に付けるセルフリプ誘導文を作成する。本編テキストと誘導先（note 記事 URL／プロフ）を受け取り、版管理された生成ルール（現行 v1＝ボイジャー型）に従って本編のフォーカスに合わせた誘導1文＋URL を3案作り、採用案と版を logs/selfreply_records.csv に記録する。N4（セルフリプ誘導文）の検証用。 |
 | [writer-xshort](/xClaude/skills/writer-xshort/) | 4シート（onePointNeta/noteNeta/newsTopics/thoughts）からランダムに1件ネタを選び、135-140文字の短文原稿を作成してGmail下書きに保存する（投稿は行わず下書き作成のみ）。ユーザー確認なし全自動。 |
 | [writer-xstory](/xClaude/skills/writer-xstory/) | 宇宙探査や科学発見の執念の物語をテーマにした、X長文投稿を日本語で作成する。テーマを受け取り、Xの投稿文を出す。 |
@@ -42,6 +42,7 @@ description: Claude Code で使用できるスキルの一覧
 | [analyze-x-posts](/xClaude/skills/analyze-x-posts/) | analyze-x-posts スキル |
 | [classify-followers](/xClaude/skills/classify-followers/) | フォロワー全件をペルソナ分類し、前回分類との差分（新規・アンフォロー・消滅）を更新する。初回は全件LLM分類、2回目以降は差分のみを分類して既存JSONに追記・削除する。 |
 | [deep-research](/xClaude/skills/deep-research/) | deep-research スキル |
+| [fetch-x-reactions](/xClaude/skills/fetch-x-reactions/) | 特定の X ポストへのリプライ（ツリー内の返信を含む）と引用リポストの文面を X API で全件取得し、CSV にして渡す。ポスト URL または tweet_id を受け取り、費用見積もり→取得→CSV 送付まで行う。投稿者本人の投稿とリツイートは既定で除外。 |
 | [ops_analyze-posts](/xClaude/skills/ops_analyze-posts/) | X投稿のパフォーマンスを集計・分析する。stats モードで平均IMP等の集計サマリー、フルモードでパターン分析＋スキル改善提案を生成・適用する。 |
 | [ops_post-reactions](/xClaude/skills/ops_post-reactions/) | ops_post-reactions スキル |
 | [research](/xClaude/skills/research/) | research スキル |
