@@ -12,10 +12,13 @@ import calendar
 import os
 import re
 import shutil
+import subprocess
 import uuid
 from datetime import date, datetime, timedelta
+from urllib.parse import quote
 
 from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, RedirectResponse
 from starlette.routing import Mount, Route
@@ -328,6 +331,57 @@ async def delete_post(request: Request):
     return RedirectResponse(f"/?month={p['post_date'][:7]}&msg=削除しました（#{post_id}）", status_code=303)
 
 
+# ---------------- 予約ファイルの取り込み（「更新」ボタン） ----------------
+
+IMPORT_UNIT = "postcal-import.service"
+IMPORT_LOG = os.path.join(os.path.dirname(HERE), "logs", "postcal_import.log")
+IMPORT_TIMEOUT = 180   # 秒。git pull・push を含むので余裕を持たせる
+
+
+def _run_import() -> str:
+    """10 分ごとのタイマーと同じ取り込み（postcal-import.service）を今すぐ 1 回実行し、画面に出す結果文を返す。
+
+    systemd の oneshot を start するので、終わるまで待つ。定期実行と重なっても二重には走らない
+    （実行中なら systemd がその実行の完了を待つ）。投稿は一切しない。
+    """
+    try:
+        offset = os.path.getsize(IMPORT_LOG)
+    except OSError:
+        offset = 0
+    try:
+        r = subprocess.run(["systemctl", "start", IMPORT_UNIT], capture_output=True, text=True,
+                           timeout=IMPORT_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return "更新が時間内に終わりませんでした。少し待ってから画面を再読み込みしてください"
+    except OSError as e:
+        return f"更新を実行できませんでした（{e}）"
+    # この実行で増えたログから、集計と警告を拾う
+    lines = []
+    try:
+        with open(IMPORT_LOG, encoding="utf-8", errors="replace") as f:
+            f.seek(offset)
+            lines = [ln.strip() for ln in f if ln.strip()]
+    except OSError:
+        pass
+    summary = next((ln.split("集計:", 1)[1].strip() for ln in reversed(lines) if "集計:" in ln), "")
+    warn = next((ln.split("] ", 1)[-1] for ln in lines if "⚠" in ln), "")
+    if r.returncode != 0:
+        detail = warn or (r.stderr or "").strip()[-200:] or f"終了コード {r.returncode}"
+        return f"更新に失敗しました: {detail[:200]}"
+    msg = f"更新しました（{summary}）" if summary else "更新しました"
+    if warn:
+        msg += f" ※ {warn[:200]}"
+    return msg
+
+
+async def import_now(request: Request):
+    msg = await run_in_threadpool(_run_import)
+    month = (await request.form()).get("month") or ""
+    if not re.fullmatch(r"\d{4}-\d{2}", month):
+        month = today_jst().strftime("%Y-%m")
+    return RedirectResponse(f"/?month={month}&msg={quote(msg)}", status_code=303)
+
+
 async def healthz(request: Request):
     return PlainTextResponse("ok")
 
@@ -341,6 +395,7 @@ routes = [
     Route("/posts/{post_id:int}", edit_form),
     Route("/posts/{post_id:int}", update_post, methods=["POST"]),
     Route("/posts/{post_id:int}/delete", delete_post, methods=["POST"]),
+    Route("/import", import_now, methods=["POST"]),
     Route("/healthz", healthz),
     Mount("/m", StaticFiles(directory=db.MEDIA_DIR), name="media"),       # 公開（Threads が取得）
     Mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static"),

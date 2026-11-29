@@ -9,6 +9,13 @@
   <a href="/?month={{ next_month }}">翌月 ›</a>
 </div>
 
+<form class="import-bar" method="post" action="/import"
+      onsubmit="var b=this.querySelector('button'); b.disabled=true; b.textContent='更新中…';">
+  <input type="hidden" name="month" value="{{ '%04d-%02d'|format(year, month) }}">
+  <button class="btn small" type="submit" title="予約ファイルを今すぐ取り込む（通常は 10 分ごとに自動実行）">↻ 更新</button>
+  <small class="muted">予約ファイルを今すぐ反映（通常は 10 分ごと）</small>
+</form>
+
 <div class="legend">
   <span class="chip draft">下書き（未予約）</span>
   <span class="chip queued">予約</span>
