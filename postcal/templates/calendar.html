@@ -22,6 +22,7 @@
   <span class="chip posted">投稿済み</span>
   <span class="chip failed">失敗</span>
   <span class="chip overdue">未投稿（枠超過）</span>
+  <span class="chip plan">計画枠（未作成）</span>
 </div>
 
 <table class="cal">
@@ -37,9 +38,13 @@
         {% if d >= today %}<a class="add" href="/new?date={{ ds }}" title="この日に予約">＋</a>{% endif %}
       </div>
       {% for p in by_date.get(ds, []) %}
+      {% if p.plan %}
+      <a class="chip plan" href="/new?date={{ ds }}&slot={{ p.slot }}&kind={{ p.kind }}" title="計画枠（未作成）。押すとこの枠で予約を作れます">{{ p.slot }}時 {{ p.kind_label }}</a>
+      {% else %}
       <a class="chip {{ p.state }}" href="/posts/{{ p.id }}" title="{{ p.text[:80] }}">
         {{ p.slot }}時 {{ p.kind_label }}{% if p.replies %} ＋{{ p.replies|length }}{% endif %}{% if p.media %} 📎{% endif %}
       </a>
+      {% endif %}
       {% endfor %}
     </td>
     {% endfor %}

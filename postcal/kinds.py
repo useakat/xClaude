@@ -23,6 +23,22 @@ KINDS = {
 # cron の 4 枠（run_xonepoint_post.sh 06 / run_question_post.sh 12 / run_xlong_post.sh 17 / run_xshort_post.sh 20）
 SLOTS = [6, 12, 17, 20]
 
+# 週間の投稿計画（よーん決定 2026-11-29）: weekday(月=0 … 日=6) -> {枠: 投稿種類}。
+# カレンダーに「計画枠」（点線の灰色枠）として出すためだけに使う。予約の登録・投稿の動きは変えない
+# （下書きの仮枠の割当は scripts/postcal_import.py の SHORT_SLOTS 等が別に持つ）
+WEEKLY_PLAN = {
+    0: {6: "short", 17: "long"},
+    1: {6: "short", 17: "short"},
+    2: {6: "short", 17: "study"},
+    3: {6: "short", 17: "short"},
+    4: {6: "promo", 17: "long"},
+    5: {6: "short", 17: "self", 20: "rewrite_short"},
+    6: {6: "short", 17: "thanks"},
+}
+# 計画枠に出す表示名の上書き。リライトは元投稿によって 短文／ワンポイント／長文 のどれになるか
+# 決まっていないので、計画枠では「リライト」とだけ出す（新規予約画面は rewrite_short を初期値にして開く）
+PLAN_LABELS = {"rewrite_short": "リライト"}
+
 MB = 1024 * 1024
 # 拡張子 → 上限バイト。webp は tweepy の MIME 判定（mimetypes）が None を返して落ちるので受け付けない
 IMAGE_EXT = {"png": 5 * MB, "jpg": 5 * MB, "jpeg": 5 * MB, "gif": 15 * MB}

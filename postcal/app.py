@@ -87,6 +87,21 @@ async def calendar_view(request: Request):
     for p in shown:
         decorate(p, today, hour)
         by_date.setdefault(p["post_date"], []).append(p)
+    # 計画枠: 週間の投稿計画（kinds.WEEKLY_PLAN）のうち、今日以降でまだ予約（下書きを含む）が無い枠。
+    # 「この日なにを投稿するんだっけ」が分かるよう、点線の灰色枠で出す。過ぎた枠には出さない
+    for week in weeks:
+        for d in week:
+            if d < today:
+                continue
+            ds = d.isoformat()
+            taken = {p["slot"] for p in by_date.get(ds, [])}
+            for slot, kind in kinds.WEEKLY_PLAN.get(d.weekday(), {}).items():
+                if slot in taken or (d == today and slot <= hour):
+                    continue
+                by_date.setdefault(ds, []).append(
+                    {"plan": True, "slot": slot, "kind": kind, "kind_label": kinds.PLAN_LABELS.get(kind) or kinds.KINDS[kind][0]})
+            if ds in by_date:
+                by_date[ds].sort(key=lambda p: (p["slot"], bool(p.get("plan"))))
     # 下の「今月の予約一覧」は表示月の分だけ
     rows = [p for p in shown if first.isoformat() <= p["post_date"] <= last.isoformat()]
     prev_m = (first - timedelta(days=1)).strftime("%Y-%m")
@@ -110,8 +125,15 @@ async def new_form(request: Request):
     d = request.query_params.get("date", "")
     if not DATE_RE.match(d):
         d = today_jst().isoformat()
+    post = empty_post(d)
+    # カレンダーの計画枠から来たときは、その枠・種類を入れた状態で開く
+    slot, kind = request.query_params.get("slot", ""), request.query_params.get("kind", "")
+    if slot.isdigit() and int(slot) in kinds.SLOTS:
+        post["slot"] = int(slot)
+    if kind in kinds.KINDS:
+        post["kind"], post["what_id"] = kind, kinds.KINDS[kind][1]
     ctx = ctx_common(request)
-    ctx.update({"post": empty_post(d), "errors": []})
+    ctx.update({"post": post, "errors": []})
     return templates.TemplateResponse(request, "form.html", ctx)
 
 

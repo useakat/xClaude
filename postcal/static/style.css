@@ -34,6 +34,7 @@ table.cal td.today { outline: 2px solid var(--accent); outline-offset: -2px; }
 .daynum .add { font-weight: 700; padding: 0 4px; }
 .chip { display:block; margin: 2px 0; padding: 1px 5px; border-radius: 4px; font-size: 0.78rem; line-height: 1.4;
   color: var(--fg); background: var(--queued); white-space: nowrap; overflow:hidden; text-overflow: ellipsis; }
+.chip.plan { background: transparent; border: 1px dashed var(--muted); color: var(--muted); padding: 0 4px; }
 .chip.posted { background: var(--posted); }
 .chip.failed { background: var(--failed); }
 .chip.overdue { background: var(--overdue); }
