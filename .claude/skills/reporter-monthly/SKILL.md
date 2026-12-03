@@ -315,9 +315,9 @@ def times(c, p): return f'{c / p:.1f}倍' if p else '—'   # 前月比（前月
 def cnt(k): return f'{S(C, k):,}【{S(P, k):,}】{times(S(C, k), S(P, k))}'
 def pct(k, nd): cv, pv = rates[k][:2]; return f'{cv*100:.{nd}f}%{arrow(k)}【{pv*100:.{nd}f}%】'
 print('◆ X プロフ導線指標（【】内は先月の数字）')
-print(f'　・投稿本数: {len(PC)}【{len(PP)}】{times(len(PC), len(PP))}')
-print(f'　　└ 1本あたり平均インプ: {mc:,.0f}{post_arrow}【{mp:,.0f}】{times(mc, mp)}')
 print(f'　・総インプ: {cnt("imp")}')
+print(f'　└　投稿本数: {len(PC)}【{len(PP)}】{times(len(PC), len(PP))}')
+print(f'　　 1本あたり平均インプ: {mc:,.0f}{post_arrow}【{mp:,.0f}】{times(mc, mp)}')
 print(f'　・プロフアクセス: {cnt("prof")}')
 print(f'　　└ アクセス率: {pct("acc", 2)}')
 print(f'　・フォロー: {cnt("fol")}')
