@@ -205,10 +205,10 @@ X の「インプ → プロフ → フォロー / note到達」を当月と前�
 - 率：アクセス率＝プロフ÷インプ、フォロー率＝新規フォロー÷プロフ、到達率＝note到達÷プロフ
 - 矢印（↑/↓）は次の2種類だけに、**有意水準 10% で有意なときだけ**付ける。それ以外の実数（投稿本数・総インプ・プロフアクセス・フォロー・note到達）は検定せず、矢印を付けない
   - **率（アクセス率・フォロー率・到達率）**：日単位ブートストラップと並べ替え（日）の**両方**が有意
-  - **1本あたり平均インプ**：投稿ごとブートストラップ（投稿を1単位として復元抽出し、月の平均の差を比べる）が有意
+  - **1本あたり平均インプ**：表示は平均の値のまま、矢印は**投稿ごとの Mann-Whitney（順位）**が有意のときだけ。意味は「投稿1本ずつのインプの水準が、全体として上がった／下がった」。バズ1本で平均が動いただけでは付かない
   - この判定方法は、率の判定を同じ条件のシミュレーション（日次の実データを3日ブロックで引き直し、差なし／差ありを再現）で比べて決めた（2026-12-03）。この2つは、3つの率のどれでも誤判定が名目 10% 付近以下だった。単純な比率検定や過分散補正の二項は、アクセス率・到達率で誤判定が 30〜40% あった
   - 1 か月（約 30 日）ずつの比較で拾えるのは大きな変化だけ。フォロー率・アクセス率は 3 割減／3 割増でおよそ半分の検出力、半減なら約 9 割。**到達率は分子が月 10 件前後で検出力が低く（半減でも 2 割以下）、矢印は付きにくい**。矢印が無い＝変化が無い、ではない
-  - 1本あたり平均インプは投稿ごとのばらつきが大きく（月に 25〜76 本でも）、検出力が低い。シミュレーションでは、平均が 3 割下がっても拾える確率は 2 割程度、差が無いのに有意と出る確率は 16%。矢印が付くのは大きな変化のときだけ
+  - 1本あたり平均インプは投稿ごとのばらつきが大きい（標準偏差が平均の約 2.3 倍）。平均そのものを比べる方法（投稿ごとブートストラップ等）は、差が無いのに有意と出る確率が 17〜21%、平均が 3 割下がっても拾える確率は 2 割以下だった。Mann-Whitney は誤判定 12% で、全体が 3 割下がれば 4〜6 割、2 倍に増えれば 8〜9 割拾える（2026-12-03、投稿を引き直したシミュレーション）。1 か月 25〜76 本ずつでは、小さな変化は拾えない
 - note到達は 2026-10-09 より前を使わない（転送サイトの案内ページ化前でスキャナの自動アクセスが混入。導線ダッシュボードの FUNNEL_START と同じ）。到達率の分母のプロフも同じ期間にそろえる
 - シート読み取りは routine でも止まらない `scripts/sheets_values.py` を使う
 
@@ -221,7 +221,7 @@ python3 "$REPO/scripts/sheets_values.py" get "$SS" "日次記録!A:AB" > "$TMP/d
 python3 "$REPO/scripts/sheets_values.py" get "$SS" "note流入元!A:P" > "$TMP/ref.json" 2>/dev/null
 python3 "$REPO/scripts/sheets_values.py" get "$SS" "X投稿一覧!A:AC" > "$TMP/xposts.json" 2>/dev/null
 python3 - "$MONTH_ID" "$TMP" <<'EOF'
-import json, sys, random
+import json, sys, random, math
 from datetime import datetime, date, timedelta
 month_id, tmp = sys.argv[1], sys.argv[2]
 random.seed(0)
@@ -267,11 +267,18 @@ def post_imps(mon):   # 通常ポスト＋引用RT（リプライを除く）の
     return out
 PC, PP = post_imps(cur), post_imps(prev)
 S = lambda x, k: sum(r[k] for r in x)
-def post_boot(a, b, B=20000):   # 投稿ごとブートストラップ（投稿を1単位として復元抽出）月の平均の差 両側 p
+def post_mw(a, b):   # 投稿ごとの Mann-Whitney（順位。同順位は平均順位、正規近似）両側 p
     if not a or not b: return 1.0
-    mean = lambda x: sum(x) / len(x)
-    le = sum(1 for _ in range(B) if mean(random.choices(a, k=len(a))) - mean(random.choices(b, k=len(b))) <= 0) / B
-    return 2 * min(le, 1 - le)
+    comb = sorted([(v, 0) for v in a] + [(v, 1) for v in b]); n = len(comb); rk = {}; i = 0
+    while i < n:
+        j = i
+        while j < n and comb[j][0] == comb[i][0]: j += 1
+        for k in range(i, j): rk[k] = (i + 1 + j) / 2
+        i = j
+    na, nb = len(a), len(b)
+    Ua = sum(rk[k] for k in range(n) if comb[k][1] == 0) - na * (na + 1) / 2
+    U = min(Ua, na * nb - Ua); sd = math.sqrt(na * nb * (na + nb + 1) / 12)
+    return math.erfc(abs((U - na * nb / 2) / sd) / math.sqrt(2)) if sd else 1.0
 def rate_of(x, num, den):
     D = S(x, den); return S(x, num) / D if D else 0.0
 def boot(a, b, num, den, B=20000):   # 日単位ブートストラップ（日を1日ずつ復元抽出）両側 p
@@ -297,8 +304,8 @@ for k, (a, b, num, den) in {'acc': (C, P, 'prof', 'imp'), 'fol': (C, P, 'fol', '
     rates[k] = (cv, pv, pb, pp)
     print(f'# {k}: 当月={cv:.5f} 前月={pv:.5f} 日単位ブートストラップp={pb:.3g} 並べ替えp={pp:.3g}')
 mc = sum(PC) / len(PC) if PC else 0.0; mp = sum(PP) / len(PP) if PP else 0.0
-pm = post_boot(PC, PP)
-print(f'# 投稿: 当月={len(PC)}本 前月={len(PP)}本 1本あたり平均 当月={mc:.0f} 前月={mp:.0f} 投稿ごとブートストラップp={pm:.3g}')
+pm = post_mw(PC, PP)
+print(f'# 投稿: 当月={len(PC)}本 前月={len(PP)}本 1本あたり平均 当月={mc:.0f} 前月={mp:.0f} 投稿ごとMann-Whitney p={pm:.3g}')
 post_arrow = (' ↑' if mc > mp else ' ↓') if (pm < 0.10 and mc != mp) else ''
 def arrow(k):
     cv, pv, pb, pp = rates[k]
@@ -470,7 +477,7 @@ STEP 4 で読み込んだ日報・週報の内容をもとに、以下を生成�
 ## ▼ 悪かったこと、できなかったこと
 - 事実ベースで淡々と書く。自己攻撃・言い訳なし
 - STEP 4.5 の推移表でポスト数・IMP が伸びていない部分があれば構造的問題として記述する
-- STEP 3.5 の X プロフ導線指標は、**矢印のついた率の変化だけ**を「有意な変化」として根拠に使う。矢印のない率の変化は、検出力が足りないだけの場合があるので、「上がった／下がった」と断定しない。1本あたり平均インプも、矢印があるときだけ根拠に使う。投稿本数・総インプ・プロフ・フォロー・note到達は検定していないので、増減の事実だけを書く
+- STEP 3.5 の X プロフ導線指標は、**矢印のついた率の変化だけ**を「有意な変化」として根拠に使う。矢印のない率の変化は、検出力が足りないだけの場合があるので、「上がった／下がった」と断定しない。1本あたり平均インプも、矢印があるとき（投稿1本ずつの水準が全体として変わったとき）だけ根拠に使う。投稿本数・総インプ・プロフ・フォロー・note到達は検定していないので、増減の事実だけを書く
 
 ## ▼ 次月への改善、やるべきこと
 - STEP 5 で計画ファイルを読み込めた場合：`## 目標` の数値（note収益・X IMP）・note 価格と本数・X 投稿頻度を具体数字として明記する
