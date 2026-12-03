@@ -314,7 +314,7 @@ def cnt(k): return f'{S(C, k):,}【{S(P, k):,}】'
 def pct(k, nd): cv, pv = rates[k][:2]; return f'{cv*100:.{nd}f}%{arrow(k)}【{pv*100:.{nd}f}%】'
 print('◆ X プロフ導線指標（【】内は先月の数字）')
 print(f'　・投稿本数: {len(PC)}【{len(PP)}】')
-print(f'　・1本あたり平均インプ: {mc:,.0f}{post_arrow}【{mp:,.0f}】')
+print(f'　　└ 1本あたり平均インプ: {mc:,.0f}{post_arrow}【{mp:,.0f}】')
 print(f'　・総インプ: {cnt("imp")}')
 print(f'　・プロフアクセス: {cnt("prof")}')
 print(f'　　└ アクセス率: {pct("acc", 2)}')
