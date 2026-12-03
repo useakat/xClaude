@@ -106,6 +106,8 @@ fw_end    = val(end_row,  '総フォロワ数')
 fw_start  = val(prev_row, '総フォロワ数')
 note_end  = val(end_row,  'noteフォロワ数')
 note_start= val(prev_row, 'noteフォロワ数')
+thr_end   = val(end_row,  'threads フォロワ数')
+thr_start = val(prev_row, 'threads フォロワ数')
 
 def diff(a, b):
     try: return str(int(a.replace(',','')) - int(b.replace(',','')))
@@ -117,6 +119,9 @@ print(f'fw_diff={diff(fw_end, fw_start)}')
 print(f'note_end={note_end}')
 print(f'note_start={note_start}')
 print(f'note_diff={diff(note_end, note_start)}')
+print(f'thr_end={thr_end}')
+print(f'thr_start={thr_start}')
+print(f'thr_diff={diff(thr_end, thr_start)}')
 
 # 当月・前月のポスト数合計
 def sum_posts(y, m):
@@ -456,6 +461,10 @@ STEP 4 で読み込んだ日報・週報の内容をもとに、以下を生成�
 
 ## ファイルフォーマット
 
+- フォロワー数は X → threads → note の順。増減がマイナスのときは `+` を付けず `（-23）` のように書く
+- `[affiliate]`（Amazon アソシエイト等）は自動で取れないため **0円** で保存する（Xクリエイター収益と同じく、実額が分かったら手で更新）
+- `[total]` ＝ Xクリエイター収益 ＋ note ＋ アフィリエイト
+
 ```markdown
 ---
 title: 月報 [month_label]
@@ -465,11 +474,13 @@ title: 月報 [month_label]
 
 ◆ フォロワー数
 　・X: [fw_end]人（+[fw_diff]）
+　・threads: [thr_end]人（+[thr_diff]）
 　・note: [note_end]人（+[note_diff]）
 
 ◆ マネタイズ
 　・Xクリエイター収益: [x_revenue]円
 　・note（有料記事）: [note_sales_fmt]円
+　・アフィリエイト：[affiliate]円
 　合計: [total]円
 
 [STEP 3.5 の funnel_block（8 行）をそのまま貼る]
@@ -537,6 +548,7 @@ bash $(git -C /root/xClaude rev-parse --show-toplevel)/scripts/commit_and_sync.s
    X フォロワー: [fw_start] → [fw_end]（+[fw_diff]）
    note売上: [note_sales_fmt]円
    Xクリエイター収益: [x_revenue]円（取得不可の場合は 0円。実値が判明後に手動更新）
+   アフィリエイト: [affiliate]円（自動取得なし。0円で保存。実額が判明後に手動更新）
    保存先: docs/reports/monthly/[month_id].md
 ```
 
