@@ -9,6 +9,7 @@
 公開: Caddy が post.usephys.net → 127.0.0.1:8787（/m/* 以外は Basic 認証）。
 """
 import calendar
+import html
 import json
 import os
 import re
@@ -140,8 +141,19 @@ async def new_form(request: Request):
         post["slot"] = int(slot)
     if kind in kinds.KINDS:
         post["kind"], post["what_id"] = kind, kinds.KINDS[kind][1]
+    # メモから来たときは、メモの本文をたたき台に入れ、保存で予約をメモに紐付ける
+    memo_id = request.query_params.get("memo", "")
+    memo = None
+    if memo_id.isdigit():
+        con = db.connect()
+        try:
+            memo = db.memo_get(con, int(memo_id))
+        finally:
+            con.close()
+    if memo:
+        post["memo_id"], post["text"] = memo["id"], memo["body"]
     ctx = ctx_common(request)
-    ctx.update({"post": post, "errors": []})
+    ctx.update({"post": post, "errors": [], "memo": memo})
     return templates.TemplateResponse(request, "form.html", ctx)
 
 
@@ -157,8 +169,19 @@ async def edit_form(request: Request):
     now = datetime.now(db.JST)
     decorate(p, now.date(), now.hour)
     ctx = ctx_common(request)
-    ctx.update({"post": p, "errors": []})
+    ctx.update({"post": p, "errors": [], "memo": _memo_of(p)})
     return templates.TemplateResponse(request, "form.html", ctx)
+
+
+def _memo_of(p: dict):
+    """予約に紐付いたメモ（無ければ None）"""
+    if not p.get("memo_id"):
+        return None
+    con = db.connect()
+    try:
+        return db.memo_get(con, int(p["memo_id"]))
+    finally:
+        con.close()
 
 
 def _save_upload(upload) -> dict:
@@ -285,20 +308,29 @@ def _render_form_error(request, data, errors, existing):
         except ValueError:
             p["state"] = p["status"]
     ctx = ctx_common(request)
-    ctx.update({"post": p, "errors": errors})
+    ctx.update({"post": p, "errors": errors, "memo": _memo_of(p)})
     return templates.TemplateResponse(request, "form.html", ctx, status_code=400)
 
 
 async def create_post(request: Request):
     data, errors, uploads = await parse_form(request, None)
+    form = await request.form()
+    memo_raw = (form.get("memo_id") or "").strip()
     con = db.connect()
     try:
+        memo = db.memo_get(con, int(memo_raw)) if memo_raw.isdigit() else None
+        if memo:   # メモから作った予約: 紐付けと、ネタ番号の引き継ぎ
+            data["memo_id"] = memo["id"]
+            if memo["neta_id"]:
+                data["neta_id"] = memo["neta_id"]
         if not errors and db.slot_taken(con, data["post_date"], data["slot"]):
             errors.append(f"{data['post_date']} {data['slot']}時 の枠にはすでに予約があります（1 枠 1 投稿）")
         if errors:
             return _render_form_error(request, data, errors, None)
         data["media"] = data["media"] + [_save_upload(f) for f in uploads]
         post_id = db.create(con, data)
+        if memo and memo["status"] == "sleep":   # 予約が 1 件できたら寝かせ中 → 展開中
+            db.memo_set_status(con, memo["id"], "active")
     finally:
         con.close()
     return RedirectResponse(f"/?month={data['post_date'][:7]}&msg=登録しました（#{post_id}）", status_code=303)
@@ -469,6 +501,128 @@ async def run_routine(request: Request):
                             status_code=303)
 
 
+# ---------------- ネタのメモ ----------------
+
+def _render_md(body: str) -> str:
+    """メモ本文のマークダウン → HTML。生の < はエスケープして、タグは通さない（> の引用は生かす）"""
+    safe = (body or "").replace("&", "&amp;").replace("<", "&lt;")
+    try:
+        import markdown
+        return markdown.markdown(safe, extensions=["sane_lists", "nl2br"])
+    except ImportError:   # markdown が無い環境の簡易表示
+        return "<pre style=\"white-space:pre-wrap\">" + html.escape(body or "") + "</pre>"
+
+
+def memo_ctx(request: Request):
+    ctx = ctx_common(request)
+    ctx.update({"memo_status": kinds.MEMO_STATUS, "memo_targets": kinds.MEMO_TARGETS, "memo_spawn": kinds.MEMO_SPAWN})
+    return ctx
+
+
+def _tags_of(raw: str) -> list:
+    out = []
+    for x in re.split(r"[,\s、]+", raw or ""):
+        x = x.strip().lstrip("#")
+        if x and x not in out:
+            out.append(x)
+    return out
+
+
+async def memo_list(request: Request):
+    q = (request.query_params.get("q") or "").strip()
+    status = request.query_params.get("status", "")
+    tag = (request.query_params.get("tag") or "").strip()
+    target = request.query_params.get("target", "")
+    con = db.connect()
+    try:
+        memos = db.memo_list(con)
+    finally:
+        con.close()
+    all_tags = sorted({t for m in memos for t in m["tag_list"]})
+    counts = {k: sum(1 for m in memos if m["status"] == k) for k in kinds.MEMO_STATUS}
+    rows = [m for m in memos
+            if (not status or m["status"] == status)
+            and (not tag or tag in m["tag_list"])
+            and (not target or target in m["target_list"])
+            and (not q or q.lower() in (m["title"] + "\n" + m["body"] + "\n" + m["tags"] + m["neta_id"]).lower())]
+    ctx = memo_ctx(request)
+    ctx.update({"memos": rows, "all_tags": all_tags, "counts": counts, "total": len(memos),
+                "f": {"q": q, "status": status, "tag": tag, "target": target},
+                "msg": request.query_params.get("msg", "")})
+    return templates.TemplateResponse(request, "memos.html", ctx)
+
+
+def _empty_memo() -> dict:
+    return {"id": None, "title": "", "body": "", "status": "sleep", "targets": "", "tags": "", "neta_id": "",
+            "target_list": [], "tag_list": [], "created_at": "", "updated_at": ""}
+
+
+async def memo_new(request: Request):
+    ctx = memo_ctx(request)
+    ctx.update({"memo": _empty_memo(), "posts": [], "preview": "", "errors": [], "msg": ""})
+    return templates.TemplateResponse(request, "memo_form.html", ctx)
+
+
+async def memo_edit(request: Request):
+    memo_id = int(request.path_params["memo_id"])
+    con = db.connect()
+    try:
+        m = db.memo_get(con, memo_id)
+        posts = db.memo_posts(con, memo_id) if m else []
+    finally:
+        con.close()
+    if not m:
+        return PlainTextResponse("not found", status_code=404)
+    now = datetime.now(db.JST)
+    for p in posts:
+        decorate(p, now.date(), now.hour)
+    ctx = memo_ctx(request)
+    ctx.update({"memo": m, "posts": posts, "preview": _render_md(m["body"]), "errors": [],
+                "msg": request.query_params.get("msg", "")})
+    return templates.TemplateResponse(request, "memo_form.html", ctx)
+
+
+async def memo_save(request: Request):
+    raw_id = request.path_params.get("memo_id")
+    form = await request.form()
+    title = (form.get("title") or "").strip()
+    d = {"title": title, "body": (form.get("body") or "").replace("\r\n", "\n"),
+         "status": form.get("status") if form.get("status") in kinds.MEMO_STATUS else "sleep",
+         "targets": [k for k in kinds.MEMO_TARGETS if k in form.getlist("targets")],
+         "tags": _tags_of(form.get("tags") or ""), "neta_id": (form.get("neta_id") or "").strip()}
+    action = form.get("action") or ""
+    if not title:
+        m = _empty_memo()
+        m.update({"id": int(raw_id) if raw_id else None, "body": d["body"], "status": d["status"], "neta_id": d["neta_id"],
+                  "target_list": d["targets"], "tag_list": d["tags"]})
+        ctx = memo_ctx(request)
+        ctx.update({"memo": m, "posts": [], "preview": "", "errors": ["タイトルを入れてください"], "msg": ""})
+        return templates.TemplateResponse(request, "memo_form.html", ctx, status_code=400)
+    con = db.connect()
+    try:
+        if raw_id and not db.memo_get(con, int(raw_id)):
+            return PlainTextResponse("not found", status_code=404)
+        memo_id = db.memo_save(con, int(raw_id) if raw_id else None, d)
+    finally:
+        con.close()
+    # 「長文にする」「短文にする」: 保存してから新規予約フォームへ（メモの本文・ネタ番号を引き継ぐ）
+    if action.startswith("spawn:") and action[6:] in kinds.MEMO_SPAWN:
+        return RedirectResponse(f"/new?memo={memo_id}&kind={kinds.MEMO_SPAWN[action[6:]]}", status_code=303)
+    return RedirectResponse(f"/memos/{memo_id}?msg=保存しました", status_code=303)
+
+
+async def memo_delete(request: Request):
+    memo_id = int(request.path_params["memo_id"])
+    con = db.connect()
+    try:
+        if not db.memo_get(con, memo_id):
+            return PlainTextResponse("not found", status_code=404)
+        db.memo_delete(con, memo_id)
+    finally:
+        con.close()
+    return RedirectResponse(f"/memos?msg=メモを削除しました（#{memo_id}）", status_code=303)
+
+
 async def healthz(request: Request):
     return PlainTextResponse("ok")
 
@@ -482,6 +636,12 @@ routes = [
     Route("/posts/{post_id:int}", edit_form),
     Route("/posts/{post_id:int}", update_post, methods=["POST"]),
     Route("/posts/{post_id:int}/delete", delete_post, methods=["POST"]),
+    Route("/memos", memo_list),
+    Route("/memos/new", memo_new),
+    Route("/memos", memo_save, methods=["POST"]),
+    Route("/memos/{memo_id:int}", memo_edit),
+    Route("/memos/{memo_id:int}", memo_save, methods=["POST"]),
+    Route("/memos/{memo_id:int}/delete", memo_delete, methods=["POST"]),
     Route("/import", import_now, methods=["POST"]),
     Route("/routines/{key}/run", run_routine, methods=["POST"]),
     Route("/healthz", healthz),

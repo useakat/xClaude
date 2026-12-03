@@ -20,6 +20,12 @@ KINDS = {
     "rewrite_long":     ("リライト（長文）",         "W001r"),
 }
 
+# ネタのメモ（postcal の「メモ」画面）。状態と、展開先の種別（1 メモに複数付けられる）
+MEMO_STATUS = {"sleep": "寝かせ中", "active": "展開中", "done": "展開済み", "scrap": "ボツ"}
+MEMO_TARGETS = {"long": "長文", "short": "短文", "note": "note", "other": "その他"}
+# メモ画面の「〜にする」ボタン → 新規予約フォームの種類（note は予約を作らず展開先の記録のみ）
+MEMO_SPAWN = {"long": "long", "short": "short"}
+
 # cron の 4 枠（run_xonepoint_post.sh 06 / run_question_post.sh 12 / run_xlong_post.sh 17 / run_xshort_post.sh 20）
 SLOTS = [6, 12, 17, 20]
 

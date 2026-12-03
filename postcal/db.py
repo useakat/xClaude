@@ -13,7 +13,11 @@
   status      draft → queued → posting → posted | failed（skipped は手動用）
               draft = 予約ファイルから取り込んだだけで、よーんが画面で「投稿予約」を押す前の状態。
               cron（post_scheduled.py）は queued しか拾わないので、draft は投稿されない
+  memo_id     この予約の元になったメモ（memos.id。0 = 紐付けなし。画面でメモから予約を作ったときだけ入る）
   x_url / threads_url / error / posted_at   ランナーが書く
+テーブル memos: ネタのメモ（長文・短文・note 記事への展開元。ネタシートとは同期しない独立のメモ）。
+  title / body（マークダウン）/ status（kinds.MEMO_STATUS）/ targets（展開先 kinds.MEMO_TARGETS のカンマ区切り）
+  tags（カンマ区切り）/ neta_id（任意。ネタシートの出所。予約を作るとき posts.neta_id に引き継ぐ）
 同一 post_date・slot は queued/posting/posted で 1 件まで（枠 = 1 投稿）。draft は枠を占有しない
 （post_date・slot は draft では「仮の日時」。投稿予約の時点で枠が空いていなければエラーにする）。
 
@@ -56,6 +60,17 @@ CREATE TABLE IF NOT EXISTS posts (
   posted_at TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_posts_date_slot ON posts(post_date, slot);
+CREATE TABLE IF NOT EXISTS memos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'sleep',
+  targets TEXT NOT NULL DEFAULT '',
+  tags TEXT NOT NULL DEFAULT '',
+  neta_id TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS deleted_posts (
   post_id INTEGER PRIMARY KEY,
   deleted_at TEXT NOT NULL
@@ -84,6 +99,8 @@ def _migrate(con):
     for col in ("neta_id", "session_url"):
         if col not in cols:
             con.execute(f"ALTER TABLE posts ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+    if "memo_id" not in cols:   # この予約の元になったメモ（0 = 紐付けなし）
+        con.execute("ALTER TABLE posts ADD COLUMN memo_id INTEGER NOT NULL DEFAULT 0")
     con.commit()
 
 
@@ -131,11 +148,11 @@ def create(con, d: dict) -> int:
     ts = now_jst()
     cur = con.execute(
         "INSERT INTO posts (post_date, slot, kind, what_id, neta_id, session_url, text, replies_json, media_json, "
-        "threads_enabled, note_url, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "threads_enabled, note_url, status, memo_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (d["post_date"], d["slot"], d["kind"], d["what_id"], d.get("neta_id", ""), d.get("session_url", ""), d["text"],
          json.dumps(d.get("replies", []), ensure_ascii=False),
          json.dumps(d.get("media", []), ensure_ascii=False), 1 if d.get("threads_enabled", True) else 0,
-         d.get("note_url", ""), status, ts, ts))
+         d.get("note_url", ""), status, int(d.get("memo_id") or 0), ts, ts))
     con.commit()
     return cur.lastrowid
 
@@ -187,3 +204,62 @@ def claim_due(con, post_date: str, slot: int):
     if cur.rowcount != 1:
         return None
     return get(con, r["id"])
+
+
+# ---------------- メモ ----------------
+
+def split_csv(s: str) -> list:
+    return [x for x in (s or "").split(",") if x]
+
+
+def _memo(r):
+    if r is None:
+        return None
+    d = dict(r)
+    d["target_list"] = split_csv(d["targets"])
+    d["tag_list"] = split_csv(d["tags"])
+    return d
+
+
+def memo_list(con):
+    """全メモ（更新が新しい順）。紐付いた予約の本数 post_count 付き"""
+    cur = con.execute(
+        "SELECT m.*, (SELECT COUNT(*) FROM posts p WHERE p.memo_id=m.id) AS post_count "
+        "FROM memos m ORDER BY m.updated_at DESC, m.id DESC")
+    return [_memo(r) for r in cur.fetchall()]
+
+
+def memo_get(con, memo_id: int):
+    return _memo(con.execute("SELECT * FROM memos WHERE id=?", (memo_id,)).fetchone())
+
+
+def memo_save(con, memo_id, d: dict) -> int:
+    """memo_id が None なら新規。d: title, body, status, targets(list), tags(list), neta_id"""
+    ts = now_jst()
+    vals = (d["title"], d["body"], d["status"], ",".join(d["targets"]), ",".join(d["tags"]), d["neta_id"])
+    if memo_id is None:
+        cur = con.execute("INSERT INTO memos (title, body, status, targets, tags, neta_id, created_at, updated_at) "
+                          "VALUES (?,?,?,?,?,?,?,?)", vals + (ts, ts))
+        memo_id = cur.lastrowid
+    else:
+        con.execute("UPDATE memos SET title=?, body=?, status=?, targets=?, tags=?, neta_id=?, updated_at=? WHERE id=?",
+                    vals + (ts, memo_id))
+    con.commit()
+    return memo_id
+
+
+def memo_set_status(con, memo_id: int, status: str):
+    con.execute("UPDATE memos SET status=?, updated_at=? WHERE id=?", (status, now_jst(), memo_id))
+    con.commit()
+
+
+def memo_delete(con, memo_id: int):
+    """メモを消す。紐付いていた予約は残し、memo_id だけ外す"""
+    con.execute("UPDATE posts SET memo_id=0 WHERE memo_id=?", (memo_id,))
+    con.execute("DELETE FROM memos WHERE id=?", (memo_id,))
+    con.commit()
+
+
+def memo_posts(con, memo_id: int):
+    cur = con.execute("SELECT * FROM posts WHERE memo_id=? ORDER BY post_date, slot, id", (memo_id,))
+    return [_row(r) for r in cur.fetchall()]

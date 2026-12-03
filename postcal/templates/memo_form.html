@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}{{ 'メモ #' ~ memo.id if memo.id else '新規メモ' }} — postcal{% endblock %}
+{% block body %}
+{% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+<div class="month-nav"><h1>{{ 'メモ #' ~ memo.id if memo.id else '新規メモ' }}</h1><a href="/memos">‹ 一覧</a></div>
+{% if errors %}<div class="errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+
+<form method="post" action="{{ '/memos/' ~ memo.id if memo.id else '/memos' }}" class="postform">
+  <label>タイトル <input type="text" name="title" value="{{ memo.title }}" required class="wide"></label>
+  <div class="row">
+    <label>状態
+      <select name="status">{% for k, l in memo_status.items() %}<option value="{{ k }}" {% if memo.status == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    </label>
+    <label>ネタ番号 <small>（任意。例 newsTopics[44]）</small> <input type="text" name="neta_id" value="{{ memo.neta_id }}"></label>
+    <label>タグ <small>（空白・カンマ区切り）</small> <input type="text" name="tags" value="{{ memo.tag_list|join(' ') }}"></label>
+  </div>
+  <fieldset>
+    <legend>展開先</legend>
+    {% for k, l in memo_targets.items() %}
+    <label class="inline"><input type="checkbox" name="targets" value="{{ k }}" {% if k in memo.target_list %}checked{% endif %}> {{ l }}</label>
+    {% endfor %}
+    <small>note 記事は予約を作らず、ここに印を付けて管理します</small>
+  </fieldset>
+  <label>本文 <small>（マークダウン。箇条書き中心で）</small>
+    <textarea name="body" rows="18" data-counter="memo-count" class="memo-body">{{ memo.body }}</textarea>
+    <small class="counter"><span id="memo-count">0</span> 字（空白・改行除く）</small>
+  </label>
+  <div class="actions">
+    <button type="submit" class="btn primary">保存</button>
+    {% for k, l in memo_targets.items() if k in memo_spawn %}
+    <button type="submit" name="action" value="spawn:{{ k }}" class="btn">保存して {{ l }}にする</button>
+    {% endfor %}
+    <a class="btn" href="/memos">戻る</a>
+  </div>
+</form>
+
+{% if memo.id %}
+<h2>展開した予約</h2>
+{% if posts %}
+<table class="list">
+  <thead><tr><th>日時</th><th>種類</th><th>状態</th><th>本文</th></tr></thead>
+  <tbody>{% for p in posts %}
+  <tr><td><a href="/posts/{{ p.id }}">{{ p.post_date }} {{ p.slot }}時</a></td><td>{{ p.kind_label }}</td>
+    <td><span class="chip {{ p.state }}">{{ {'draft':'下書き','queued':'予約','posting':'投稿中','posted':'投稿済み','failed':'失敗','skipped':'スキップ','overdue':'未投稿'}[p.state] }}</span></td>
+    <td class="excerpt">{{ p.text[:60] }}{% if p.text|length > 60 %}…{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table>
+{% else %}<p class="muted">まだありません。「保存して 長文にする／短文にする」で、この本文を元に予約を作れます。</p>{% endif %}
+
+<h2>プレビュー</h2>
+<div class="memo-preview">{{ preview|safe }}</div>
+
+<form method="post" action="/memos/{{ memo.id }}/delete" class="danger" onsubmit="return confirm('このメモを削除しますか？（展開した予約は残ります）')">
+  <button type="submit" class="btn danger">このメモを削除</button>
+</form>
+{% endif %}
+{% endblock %}

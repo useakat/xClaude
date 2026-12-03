@@ -71,3 +71,17 @@ ul.media-list img, ul.media-list video { max-width: 180px; max-height: 140px; di
   .chip { font-size: 0.68rem; padding: 0 3px; }
   table.list .excerpt { max-width: 160px; }
 }
+
+/* ネタのメモ */
+.memo-filter { display:flex; gap:8px; flex-wrap:wrap; margin: 8px 0 12px; }
+.memo-filter input, .memo-filter select { padding: 4px 8px; border:1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+form.postform input[type=text] { width:100%; padding: 6px 8px; border:1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+form.postform textarea.memo-body { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 0.92rem; }
+.tag { color: var(--muted); }
+.chip.memo-sleep { background: var(--posting); }
+.chip.memo-active { background: var(--queued); }
+.chip.memo-done { background: var(--posted); }
+.chip.memo-scrap { background: var(--failed); }
+.memo-preview { border:1px solid var(--line); border-radius: 6px; padding: 4px 14px; overflow-wrap: anywhere; }
+.memo-preview h1, .memo-preview h2, .memo-preview h3 { font-size: 1.05rem; margin: 12px 0 4px; }
+.memo-preview blockquote { margin: 8px 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); }

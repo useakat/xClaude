@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}ネタのメモ — postcal{% endblock %}
+{% block body %}
+{% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+<div class="month-nav"><h1>ネタのメモ <small class="muted">{{ memos|length }} / {{ total }} 件</small></h1>
+  <a class="btn primary" href="/memos/new">＋ メモ</a></div>
+
+<form method="get" action="/memos" class="memo-filter">
+  <input type="search" name="q" value="{{ f.q }}" placeholder="キーワード">
+  <select name="status"><option value="">状態: すべて</option>
+    {% for k, l in memo_status.items() %}<option value="{{ k }}" {% if f.status == k %}selected{% endif %}>{{ l }}（{{ counts[k] }}）</option>{% endfor %}</select>
+  <select name="target"><option value="">展開先: すべて</option>
+    {% for k, l in memo_targets.items() %}<option value="{{ k }}" {% if f.target == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <select name="tag"><option value="">タグ: すべて</option>
+    {% for t in all_tags %}<option value="{{ t }}" {% if f.tag == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+  <button class="btn small" type="submit">絞り込み</button>
+  {% if f.q or f.status or f.tag or f.target %}<a class="btn small" href="/memos">解除</a>{% endif %}
+</form>
+
+{% if memos %}
+<table class="list">
+  <thead><tr><th>メモ</th><th>状態</th><th>展開先</th><th>予約</th><th>更新</th></tr></thead>
+  <tbody>
+  {% for m in memos %}
+  <tr>
+    <td class="excerpt"><a href="/memos/{{ m.id }}">{{ m.title }}</a>
+      {% for t in m.tag_list %}<small class="tag">#{{ t }}</small> {% endfor %}
+      {% if m.neta_id %}<small class="muted">{{ m.neta_id }}</small>{% endif %}
+      <div class="muted"><small>{{ m.body[:80] }}{% if m.body|length > 80 %}…{% endif %}</small></div></td>
+    <td><span class="chip memo-{{ m.status }}">{{ memo_status[m.status] }}</span></td>
+    <td>{% for t in m.target_list %}{{ memo_targets[t] }}{% if not loop.last %}・{% endif %}{% endfor %}</td>
+    <td>{{ m.post_count or '' }}</td>
+    <td><small>{{ m.updated_at[:10] }}</small></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">{% if total %}条件に合うメモがありません。{% else %}まだメモがありません。「＋ メモ」から作れます。{% endif %}</p>
+{% endif %}
+{% endblock %}

@@ -23,8 +23,14 @@
 {% endif %}
 {% endif %}
 
+{% if memo %}
+<div class="status-box">元のメモ: <a href="/memos/{{ memo.id }}">{{ memo.title }}</a>
+  {% if not post.id %}<small>（メモの本文を入れてあります。投稿用に整えてください。保存するとこの予約がメモに紐付きます）</small>{% endif %}</div>
+{% endif %}
+
 {% set locked = post.status in ('posted', 'posting') %}
 <form method="post" action="{{ '/posts/' ~ post.id if post.id else '/posts' }}" enctype="multipart/form-data" class="postform" {% if locked %}data-locked="1"{% endif %}>
+  {% if not post.id and post.memo_id %}<input type="hidden" name="memo_id" value="{{ post.memo_id }}">{% endif %}
   <div class="row">
     <label>日付 <input type="date" name="post_date" value="{{ post.post_date }}" required {% if locked %}disabled{% endif %}></label>
     <label>時刻
