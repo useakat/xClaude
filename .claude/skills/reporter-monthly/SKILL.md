@@ -203,6 +203,7 @@ X の「インプ → プロフ → フォロー / note到達」を当月と前�
 - データ：日次記録 R「インプ」・S「プロフ」・M「新規フォロヷ数」（アカウント全体の日次実数）、note流入元「X bio」（プロフ経由の note 到達）、X投稿一覧（投稿ごとのインプレッション）
 - 投稿本数：X投稿一覧の「通常ポスト＋引用RT」（リプライを除く。日次記録の「ポスト数」と一致）。1本あたり平均インプ：同じ投稿のインプレッションの平均。インプレッションは投稿から最大 8 日分の累積なので、月初に実行すると当月末の投稿は伸び切っておらず、当月の平均は低めに出る（前月側は成熟済み）
 - 率：アクセス率＝プロフ÷インプ、フォロー率＝新規フォロー÷プロフ、到達率＝note到達÷プロフ
+- 実数の行（投稿本数・1本あたり平均インプ・総インプ・プロフアクセス・フォロー・note到達）には、【】の後ろに前月比の倍率（例：3.0倍）を付ける。率の行には付けない。前月が 0 のときは「—」
 - 矢印（↑/↓）は次の2種類だけに、**有意水準 10% で有意なときだけ**付ける。それ以外の実数（投稿本数・総インプ・プロフアクセス・フォロー・note到達）は検定せず、矢印を付けない
   - **率（アクセス率・フォロー率・到達率）**：日単位ブートストラップと並べ替え（日）の**両方**が有意
   - **1本あたり平均インプ**：表示は平均の値のまま、矢印は**投稿ごとの Mann-Whitney（順位）**が有意のときだけ。意味は「投稿1本ずつのインプの水準が、全体として上がった／下がった」。バズ1本で平均が動いただけでは付かない
@@ -310,17 +311,18 @@ post_arrow = (' ↑' if mc > mp else ' ↓') if (pm < 0.10 and mc != mp) else ''
 def arrow(k):
     cv, pv, pb, pp = rates[k]
     return (' ↑' if cv > pv else ' ↓') if (pb < 0.10 and pp < 0.10 and cv != pv) else ''
-def cnt(k): return f'{S(C, k):,}【{S(P, k):,}】'
+def times(c, p): return f'{c / p:.1f}倍' if p else '—'   # 前月比（前月が 0 のときは —）
+def cnt(k): return f'{S(C, k):,}【{S(P, k):,}】{times(S(C, k), S(P, k))}'
 def pct(k, nd): cv, pv = rates[k][:2]; return f'{cv*100:.{nd}f}%{arrow(k)}【{pv*100:.{nd}f}%】'
 print('◆ X プロフ導線指標（【】内は先月の数字）')
-print(f'　・投稿本数: {len(PC)}【{len(PP)}】')
-print(f'　　└ 1本あたり平均インプ: {mc:,.0f}{post_arrow}【{mp:,.0f}】')
+print(f'　・投稿本数: {len(PC)}【{len(PP)}】{times(len(PC), len(PP))}')
+print(f'　　└ 1本あたり平均インプ: {mc:,.0f}{post_arrow}【{mp:,.0f}】{times(mc, mp)}')
 print(f'　・総インプ: {cnt("imp")}')
 print(f'　・プロフアクセス: {cnt("prof")}')
 print(f'　　└ アクセス率: {pct("acc", 2)}')
 print(f'　・フォロー: {cnt("fol")}')
 print(f'　　└ フォロー率: {pct("fol", 1)}')
-print(f'　・note到達: {S(Cr, "reach"):,}【{S(Pr, "reach"):,}】')
+print(f'　・note到達: {S(Cr, "reach"):,}【{S(Pr, "reach"):,}】{times(S(Cr, "reach"), S(Pr, "reach"))}')
 print(f'　　└ 到達率: {pct("reach", 1)}')
 EOF
 rm -rf "$TMP"
