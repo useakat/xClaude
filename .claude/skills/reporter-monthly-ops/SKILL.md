@@ -25,6 +25,7 @@ tools: Bash, Read, Write, Edit, Glob, Grep
 | 項目 | 値 |
 |---|---|
 | 月次集計 | `scripts/ops_monthly_metrics.py`（outputs × X投稿一覧 × 日次記録を突合。数値はすべてここから取る） |
+| 前月との IMP の差の検定 | `scripts/x_imp_monthly_test.py`（X投稿一覧 × outputs。型の構成・普段の水準・拡散の出やすさ。手順は `docs/workflows/x-imp-monthly-test.md`） |
 | 週次の振り返り | `docs/reports/ops-weekly/[week_id].md`（対象月に重なる週。④学び・⑤アクション・③消化・⑥⑦仮説・⑧施策・⑨価格） |
 | 前月の月次振り返り | `docs/reports/ops-monthly/[prev_month].md`（「⑦ 来月の運用方針」の消化確認に使う。無ければ初回） |
 | 数値月報 | `docs/reports/monthly/[month].md`（あれば Read し、よーんの総評・翌月計画と矛盾しないようにする） |
@@ -89,6 +90,34 @@ JSON の主なキー（Read で必要な部分だけ読む。`charts` は SVG �
 
 ---
 
+# STEP 2.5: 前月との IMP の差の検定
+
+```bash
+python3 /root/xClaude/scripts/x_imp_monthly_test.py --month [month_id] --json \
+  > /root/xClaude/logs/ops_monthly/[month_id]_imp_test.json
+python3 /root/xClaude/scripts/x_imp_monthly_test.py --month [month_id]   # 人間可読の要約（確認用）
+```
+
+- 月の IMP の差を「型の構成」「普段の水準」「拡散の出やすさ」に分けて検定する。**月間インプの合計や 1 本あたり平均の増減からは、水準が上がった／下がったと判断しない**（合計の 7 割以上が数本の投稿で決まり、偶然だけで何倍も振れるため）。考え方と読み方は `docs/workflows/x-imp-monthly-test.md`
+- 対象は通常ポスト（リプライ・引用RT を除く）で、投稿後 7 日以上たったもの。月初に実行すると当月末の投稿が外れる（`excluded_immature_cur` が除いた本数）。STEP 2 の集計とは対象の本数が一致しない
+- 失敗（exit≠0）しても月次振り返りは止めない。「前月との IMP の差」の段落に「検定は未実施（原因）」と書いて続行する
+
+JSON の主なキー：
+
+| キー | 内容 |
+|---|---|
+| `block` | レポートにそのまま貼る Markdown の行（見出し／読み方／図 2 枚／結果の表／注記）。**数値・判定・SVG を手で書き換えない** |
+| `charts` | `composition`（型ごとの投稿数・当月と前月の横棒）／`dist`（1 本ごとのインプを前月・当月の 2 段に並べた図。対数軸・普段の中心の線つき）の SVG。`block` に含まれている |
+| `summary` | 文字だけの要約（確認用。レポートには貼らない） |
+| `composition` | 型（what_id）ごとの本数（当月・前月）。outputs に無い投稿は「未記録」 |
+| `stage_a` | 全ての型をまとめた検定。`tests.center / width / share` に 当月・前月・尤度比 `lr`・並べ替えの p 値 `p_perm`・`significant`（p<0.10）。`check_under_10k` は検算（1 万未満の幾何平均の比と 95% 区間） |
+| `stage_b` | 型ごとの検定（両月とも 15 本以上ある型だけ）。対象外の型は `stage_b_skipped` |
+| `verdict` | A と B の「普段の中心」の結果から決めた読み方 |
+| `over_10k` | 1 万超の本数・割合・95% 区間（当月・前月）、Fisher の p 値、当月の 1 万超の一覧 `cur_list` |
+| `caveats` | 検定上の制約（レポート末尾に転記） |
+
+---
+
 # STEP 3: 週次振り返りと関連文書を読む
 
 1. `brand.md`・`plan.md` を Read（運用方針の判断基準）
@@ -122,6 +151,21 @@ JSON の主なキー（Read で必要な部分だけ読む。`charts` は SVG �
 - z01 は改善対象外（定点観測）。`z01_weekly` の 13 週で週中央値の水準（半減後のクリーン週レンジ 595〜2,163 との位置）を見る
 - W001 は `w001_list` で曜日・時刻・倍率・リンククリックを 1 本ずつ並べる（本数が少ないので全部書く）
 - 分散記録は `w001_distribution`・`z01_distribution` の n・中央値・1 万超本数だけ書き、チャートで見せる（累積リストは書かない）
+
+## 4-2b. 前月との IMP の差（検定）
+
+STEP 2.5 の JSON から書く。`block`（読み方・図 2 枚・結果の表）をそのまま貼り、その下に所見を 2〜3 行で添える。図と表で分かることを所見で繰り返さず、「なぜそうなったか」「何をするか」を書く。
+
+```bash
+python3 -c "import json;print('\n'.join(json.load(open('/root/xClaude/logs/ops_monthly/[month_id]_imp_test.json'))['block']))"
+```
+
+- **表の判定が「上がった／下がった」の項目だけを「変化した」と書く**。「差は見つからない」の項目は「差は見つからなかった」と書き、「変わらなかった」と断定しない（月 15〜20 本では 1.3 倍程度までの差は見逃す）
+- 読み方は `verdict` に従う。「全体は差あり・型ごとは差なし」なら**型の構成の変化**であり、投稿の水準が落ちた／上がったとは書かない。`composition` でどの型が増減したかを具体的に書く
+- `stage_a.check_under_10k`（検算）の比が、`stage_a.tests.center` の比と大きく食い違うとき（片方だけ有意、または倍率が 2 割以上違う）は、その旨を所見に書く
+- **拡散の割合と 1 万超の割合は、1 か月では判定できないのが普通**。判定が「差は見つからない」なら本数の事実だけを書く。`over_10k.cur_list` の投稿は ② の「伸びた本」と重なるので、ここでは本数と型の内訳だけにする
+- `composition` の「未記録」が 5 本以上あれば、「手打ちの投稿が outputs に未記録（X 本）」と書き、記録を促す（型が分からないと型ごとの比較ができない）
+- z01 は改善対象外（定点観測）のまま。型ごとの検定で z01 が「上がった／下がった」と判定されても、ベースラインの変化として記録するだけで、改善策は書かない
 
 ## 4-3. 当月の伸び・沈み（改善対象プロジェクトのみ）
 
@@ -171,7 +215,7 @@ JSON の主なキー（Read で必要な部分だけ読む。`charts` は SVG �
 週次と同じ型。色は必ず `var(--sl-color-red/green/orange/accent/gray-3/gray-4/gray-5)` を使い、生の色コードは使わない。
 
 1. **KPI タイル**（冒頭サマリーの直後）：6 枚。月間インプ＋前月／X 投稿本数（W001 n・z01 n）／W001 本数＋基準（週 2 本 × 週数）／note 公開本数／0本日数／当月最大 IMP＋倍率。基準未達は `color:var(--sl-color-red)`
-2. **チャート 4 枚**：JSON の `charts` の SVG をそのまま貼る。`daily_imp`（① の冒頭）、`z01_weekly_median`（z01 ベースラインの段落）、`w001_dist`・`z01_dist`（分散記録の段落）。チャートの前に 1 行の見出し文（n・中央値・何を見るか）を置く
+2. **チャート 4 枚**（このほか STEP 2.5 の `block` に図が 2 枚入っている）：JSON の `charts` の SVG をそのまま貼る。`daily_imp`（① の冒頭）、`z01_weekly_median`（z01 ベースラインの段落）、`w001_dist`・`z01_dist`（分散記録の段落）。チャートの前に 1 行の見出し文（n・中央値・何を見るか）を置く
 3. **判定の色付け**：表内の ○＝green・×＝red・△／保留＝orange（`<span style="color:var(--sl-color-red);font-weight:700">×</span>` の形）
 
 KPI タイルの型：
@@ -216,6 +260,10 @@ title: 発信運用振り返り [month_label]
 | | 前月 | … | | | | | |
 | z01 短文 | 当月 | … | | | | | |
 | W004 自己開示 | 当月 | … | | | | | |
+
+[STEP 2.5 の `block` をそのまま貼る（見出し行・読み方・図 2 枚・結果の表・注記）]
+
+所見 2〜3 行（4-2b のルールで。表の判定と `verdict` に基づく）
 
 **W004 自己開示の KPI（当月）**: n=X ／ プロフ率中央値 X.XX%（比較群 X.XX%）／ フォロー/1万IMP X.X（比較群 X.X、AC 取込 X 本）／ フォロー/プロフアクセス X.XXX
 
@@ -277,6 +325,7 @@ title: 発信運用振り返り [month_label]
 <details><summary>集計上の制約</summary>
 
 - （JSON の caveats を転記）
+- （STEP 2.5 の JSON の caveats を転記）
 
 </details>
 ```
@@ -333,3 +382,5 @@ bash /root/xClaude/scripts/send_gmail.sh \
 - 投稿 1 本ずつの要因分析（週次の領分）、売上・CTR/CVR の集計（monetization の領分）
 - 基準（週 2 本など）を勝手に変えること（見直しは「提案」として書き、決定はよーん）
 - 要因の断定（データで確認できないことは推測と明記）
+- 月間インプの合計や 1 本あたり平均の増減だけで「水準が上がった／下がった」と書くこと（STEP 2.5 の検定で「上がった／下がった」と判定された項目だけを変化として扱う）
+- STEP 2.5 の `block` の数値・判定・SVG を書き換えること
