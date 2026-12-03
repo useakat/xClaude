@@ -196,13 +196,15 @@ for d in details:
 
 ---
 
-# STEP 3.5: X プロフ導線指標（前月比・有意性つき）
+# STEP 3.5: X プロフ導線指標（前月比・率の有意性つき）
 
 X の「インプ → プロフ → フォロー / note到達」を当月と前月で比べ、月報の「◆ X プロフ導線指標」ブロックをそのまま出力する。
 
 - データ：日次記録 R「インプ」・S「プロフ」・M「新規フォロヷ数」（アカウント全体の日次実数）、note流入元「X bio」（プロフ経由の note 到達）
 - 率：アクセス率＝プロフ÷インプ、フォロー率＝新規フォロー÷プロフ、到達率＝note到達÷プロフ
-- 矢印（↑/↓）：前月比が**有意水準 10% で有意なときだけ**付ける。実数は日次値の Mann-Whitney 検定、率は日単位ブロック・ブートストラップ（日をクラスタとして扱う）
+- 矢印（↑/↓）は**率だけ**に付ける。**日単位ブートストラップと並べ替え（日）の両方が、有意水準 10% で有意なときだけ**付ける。実数（総インプ・プロフアクセス・フォロー・note到達）は検定せず、矢印を付けない
+  - この判定方法は、率の判定を同じ条件のシミュレーション（日次の実データを3日ブロックで引き直し、差なし／差ありを再現）で比べて決めた（2026-12-03）。この2つは、3つの率のどれでも誤判定が名目 10% 付近以下だった。単純な比率検定や過分散補正の二項は、アクセス率・到達率で誤判定が 30〜40% あった
+  - 1 か月（約 30 日）ずつの比較で拾えるのは大きな変化だけ。フォロー率・アクセス率は 3 割減／3 割増でおよそ半分の検出力、半減なら約 9 割。**到達率は分子が月 10 件前後で検出力が低く（半減でも 2 割以下）、矢印は付きにくい**。矢印が無い＝変化が無い、ではない
 - note到達は 2026-10-09 より前を使わない（転送サイトの案内ページ化前でスキャナの自動アクセスが混入。導線ダッシュボードの FUNNEL_START と同じ）。到達率の分母のプロフも同じ期間にそろえる
 - シート読み取りは routine でも止まらない `scripts/sheets_values.py` を使う
 
@@ -214,7 +216,7 @@ TMP=$(mktemp -d)
 python3 "$REPO/scripts/sheets_values.py" get "$SS" "日次記録!A:AB" > "$TMP/daily.json" 2>/dev/null
 python3 "$REPO/scripts/sheets_values.py" get "$SS" "note流入元!A:P" > "$TMP/ref.json" 2>/dev/null
 python3 - "$MONTH_ID" "$TMP" <<'EOF'
-import json, sys, math, random
+import json, sys, random
 from datetime import datetime, date, timedelta
 month_id, tmp = sys.argv[1], sys.argv[2]
 random.seed(0)
@@ -246,19 +248,10 @@ def days(mon):
     return out
 C, P = days(cur), days(prev)
 Cr = [x for x in C if x['dt'] >= FUNNEL_START]; Pr = [x for x in P if x['dt'] >= FUNNEL_START]
-def mw(a, b):  # Mann-Whitney 両側 p
-    comb = sorted([(v, 0) for v in a] + [(v, 1) for v in b]); n = len(comb); rk = {}; i = 0
-    while i < n:
-        j = i
-        while j < n and comb[j][0] == comb[i][0]: j += 1
-        for k in range(i, j): rk[k] = (i + 1 + j) / 2
-        i = j
-    na, nb = len(a), len(b)
-    if not na or not nb: return 1.0
-    Ua = sum(rk[k] for k in range(n) if comb[k][1] == 0) - na * (na + 1) / 2
-    U = min(Ua, na * nb - Ua); sd = math.sqrt(na * nb * (na + nb + 1) / 12)
-    return math.erfc(abs((U - na * nb / 2) / sd) / math.sqrt(2)) if sd else 1.0
-def boot(a, b, num, den, B=20000):  # 日単位ブロック・ブートストラップ 両側 p
+S = lambda x, k: sum(r[k] for r in x)
+def rate_of(x, num, den):
+    D = S(x, den); return S(x, num) / D if D else 0.0
+def boot(a, b, num, den, B=20000):   # 日単位ブートストラップ（日を1日ずつ復元抽出）両側 p
     if not a or not b: return 1.0
     def rate(x):
         N = D = 0
@@ -267,34 +260,37 @@ def boot(a, b, num, den, B=20000):  # 日単位ブロック・ブートストラ
         return N / D if D else 0
     le = sum(1 for _ in range(B) if rate(a) - rate(b) <= 0) / B
     return 2 * min(le, 1 - le)
-S = lambda x, k: sum(r[k] for r in x)
-div = lambda a, b: a / b if b else 0
-def arrow(p, cur_v, prev_v):
-    return (' ↑' if cur_v > prev_v else ' ↓') if p < 0.10 and cur_v != prev_v else ''
-res = {}
-for k in ('imp', 'prof', 'fol'):
-    res[k] = (S(C, k), S(P, k), mw([r[k] for r in C], [r[k] for r in P]))
-res['reach'] = (S(Cr, 'reach'), S(Pr, 'reach'), mw([r['reach'] for r in Cr], [r['reach'] for r in Pr]))
-rate = {}
-rate['acc'] = (div(S(C,'prof'), S(C,'imp')), div(S(P,'prof'), S(P,'imp')), boot(C, P, 'prof', 'imp'))
-rate['fol'] = (div(S(C,'fol'), S(C,'prof')), div(S(P,'fol'), S(P,'prof')), boot(C, P, 'fol', 'prof'))
-rate['reach'] = (div(S(Cr,'reach'), S(Cr,'prof')), div(S(Pr,'reach'), S(Pr,'prof')), boot(Cr, Pr, 'reach', 'prof'))
-for k, v in list(res.items()) + list(rate.items()): print(f'# {k}: 当月={v[0]} 前月={v[1]} p={v[2]:.3g}')
-def cnt(k): c, p_, pv = res[k]; return f'{c:,}{arrow(pv, c, p_)}【{p_:,}】'
-def pct(k, nd): c, p_, pv = rate[k]; return f'{c*100:.{nd}f}%{arrow(pv, c, p_)}【{p_*100:.{nd}f}%】'
+def perm(a, b, num, den, B=10000):   # 並べ替え（日を2か月の間で入れ替え）両側 p
+    if not a or not b: return 1.0
+    al = a + b; m_ = len(a); obs = abs(rate_of(a, num, den) - rate_of(b, num, den)); c = 0
+    for _ in range(B):
+        random.shuffle(al)
+        if abs(rate_of(al[:m_], num, den) - rate_of(al[m_:], num, den)) >= obs - 1e-15: c += 1
+    return (c + 1) / (B + 1)
+rates = {}
+for k, (a, b, num, den) in {'acc': (C, P, 'prof', 'imp'), 'fol': (C, P, 'fol', 'prof'), 'reach': (Cr, Pr, 'reach', 'prof')}.items():
+    cv, pv = rate_of(a, num, den), rate_of(b, num, den)
+    pb, pp = boot(a, b, num, den), perm(a, b, num, den)
+    rates[k] = (cv, pv, pb, pp)
+    print(f'# {k}: 当月={cv:.5f} 前月={pv:.5f} 日単位ブートストラップp={pb:.3g} 並べ替えp={pp:.3g}')
+def arrow(k):
+    cv, pv, pb, pp = rates[k]
+    return (' ↑' if cv > pv else ' ↓') if (pb < 0.10 and pp < 0.10 and cv != pv) else ''
+def cnt(k): return f'{S(C, k):,}【{S(P, k):,}】'
+def pct(k, nd): cv, pv = rates[k][:2]; return f'{cv*100:.{nd}f}%{arrow(k)}【{pv*100:.{nd}f}%】'
 print('◆ X プロフ導線指標（【】内は先月の数字）')
 print(f'　・総インプ: {cnt("imp")}')
 print(f'　・プロフアクセス: {cnt("prof")}')
 print(f'　　└ アクセス率: {pct("acc", 2)}')
 print(f'　・フォロー: {cnt("fol")}')
 print(f'　　└ フォロー率: {pct("fol", 1)}')
-print(f'　・note到達: {cnt("reach")}')
+print(f'　・note到達: {S(Cr, "reach"):,}【{S(Pr, "reach"):,}】')
 print(f'　　└ 到達率: {pct("reach", 1)}')
 EOF
 rm -rf "$TMP"
 ```
 
-- `#` で始まる行は検定の内訳（当月・前月・p値）。STEP 6 の分析材料として記憶する（月報には載せない）
+- `#` で始まる行は検定の内訳（当月・前月・2つの方法の p値）。STEP 6 の分析材料として記憶する（月報には載せない）
 - `◆ X プロフ導線指標` 以降の 8 行を `funnel_block` として記憶し、STEP 7 でそのまま貼る（数値・矢印を手で書き換えない）
 - 月末の日次記録が未記入の日は自動で除外される。note流入元の同期は 1 日遅れることがあるので、月初 1 日の実行では前月末日の到達が少なめに出る場合がある
 
@@ -445,7 +441,7 @@ STEP 4 で読み込んだ日報・週報の内容をもとに、以下を生成�
 ## ▼ 悪かったこと、できなかったこと
 - 事実ベースで淡々と書く。自己攻撃・言い訳なし
 - STEP 4.5 の推移表でポスト数・IMP が伸びていない部分があれば構造的問題として記述する
-- STEP 3.5 の X プロフ導線指標で有意な変化（矢印つき）があれば根拠に使う。矢印のない変化（非有意）を「上がった／下がった」と断定しない
+- STEP 3.5 の X プロフ導線指標は、**矢印のついた率の変化だけ**を「有意な変化」として根拠に使う。矢印のない率の変化は、検出力が足りないだけの場合があるので、「上がった／下がった」と断定しない。実数（総インプ・プロフ・フォロー・note到達）は検定していないので、増減の事実だけを書く
 
 ## ▼ 次月への改善、やるべきこと
 - STEP 5 で計画ファイルを読み込めた場合：`## 目標` の数値（note収益・X IMP）・note 価格と本数・X 投稿頻度を具体数字として明記する
