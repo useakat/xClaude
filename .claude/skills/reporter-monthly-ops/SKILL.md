@@ -85,7 +85,7 @@ JSON の主なキー（Read で必要な部分だけ読む。`charts` は SVG �
 | `weeks` | 対象月に重なる週（月〜日）：`w001`（本数）・`w001_slots`（曜日 日付 時刻）・`note`・`zero_days`・`z01_median`・`weekly_imp`（未記入なら `weekly_imp_provisional`）・`partial`（月をまたぐ週）・`report_exists` |
 | `z01_weekly` | z01 週中央値の直近 13 週 |
 | `w001_distribution` / `z01_distribution` | 半減後 7/3〜の全本（n・median・over_10k・points） |
-| `charts` | `daily_imp`（当月の日次インプ）/ `z01_weekly_median` / `w001_dist` / `z01_dist` の SVG |
+| `charts` | `daily_imp`（当月の日次インプ）/ `project_imp`（プロジェクト × 月の 1 本ごとのインプ。点が 1 投稿・中央値の線つき・対数軸）/ `z01_weekly_median` / `w001_dist` / `z01_dist` の SVG |
 | `caveats` | 集計上の制約（レポート末尾に転記） |
 
 ---
@@ -215,7 +215,7 @@ python3 -c "import json;print('\n'.join(json.load(open('/root/xClaude/logs/ops_m
 週次と同じ型。色は必ず `var(--sl-color-red/green/orange/accent/gray-3/gray-4/gray-5)` を使い、生の色コードは使わない。
 
 1. **KPI タイル**（冒頭サマリーの直後）：6 枚。月間インプ＋前月／X 投稿本数（W001 n・z01 n）／W001 本数＋基準（週 2 本 × 週数）／note 公開本数／0本日数／当月最大 IMP＋倍率。基準未達は `color:var(--sl-color-red)`
-2. **チャート 4 枚**（このほか STEP 2.5 の `block` に図が 2 枚入っている）：JSON の `charts` の SVG をそのまま貼る。`daily_imp`（① の冒頭）、`z01_weekly_median`（z01 ベースラインの段落）、`w001_dist`・`z01_dist`（分散記録の段落）。チャートの前に 1 行の見出し文（n・中央値・何を見るか）を置く。**見出し文と `<svg` の間、`</svg>` の後には必ず空行を入れる**（空行が無いと SVG が段落の中に入り、Wiki で図が表示されない）
+2. **チャート 5 枚**（このほか STEP 2.5 の `block` に図が 2 枚入っている）：JSON の `charts` の SVG をそのまま貼る。`daily_imp`（① の冒頭）、`project_imp`（プロジェクト別実績。数値の表は `<details>` に畳んでその下に置く）、`z01_weekly_median`（z01 ベースラインの段落）、`w001_dist`・`z01_dist`（分散記録の段落）。チャートの前に 1 行の見出し文（n・中央値・何を見るか）を置く。**見出し文と `<svg` の間、`</svg>` の後には必ず空行を入れる**（空行が無いと SVG が段落の中に入り、Wiki で図が表示されない）
 3. **判定の色付け**：表内の ○＝green・×＝red・△／保留＝orange（`<span style="color:var(--sl-color-red);font-weight:700">×</span>` の形）
 
 KPI タイルの型：
@@ -254,12 +254,22 @@ title: 発信運用振り返り [month_label]
 **日次インプの推移（[month_label]）** — 1 行の見出し文
 （チャート daily_imp）
 
+**プロジェクト別の 1 本ごとのインプ（当月・前月・前々月）** — 点が 1 投稿（横軸は対数）。オレンジの線が中央値（4 本以上の月だけ）、破線が 1 万
+
+（チャート project_imp）
+
+<details><summary>数値の表（本数・中央値・外れ値除外平均・最大・倍率中央値）</summary>
+
 | プロジェクト | 月 | 本数 | 中央値IMP | 外れ値除外平均 | 最大IMP | 倍率中央値 | 除外した外れ値 |
 |---|---|---:|---:|---:|---:|---:|---|
 | W001 長文 | 当月 | … | | | | | |
 | | 前月 | … | | | | | |
 | z01 短文 | 当月 | … | | | | | |
 | W004 自己開示 | 当月 | … | | | | | |
+
+</details>
+
+プロジェクト別の所見 2〜3 行（グラフから読めることを中心に。中央値で読む）
 
 [STEP 2.5 の `block` をそのまま貼る（見出し行・読み方・図 2 枚・結果の表・注記）]
 

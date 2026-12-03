@@ -38,7 +38,9 @@ SS3 = "1_0317hOqbgGfcSZQ9D9-JlwgqvKxzQuRaw08U-5nw0c"  # X投稿一覧 / 日次�
 HALVING_START = date(2026, 7, 3)  # ベースライン半減後の起点（分散記録）
 HOOK_CSV = os.path.join(REPO, "logs", "hook_records.csv")
 PROJECT_LABEL = {"W001": "W001 長文ストーリー", "W003": "W003 ワンポイント", "z01": "z01 短文",
-                 "W002": "W002 note 販促", "W006": "W006 質問回答", "W004": "W004 自己開示"}
+                 "W002": "W002 note 販促", "W006": "W006 質問回答", "W004": "W004 自己開示",
+                 "W001r": "W001r 長文リライト", "W003r": "W003r 同リライト", "z01r": "z01r 短文リライト",
+                 "W005": "W005 長文ニュース", "W007": "W007 note 販促", "W008": "W008 実況"}
 
 
 # ---------------------------------------------------------------- utilities
@@ -286,6 +288,7 @@ def project_stats(posts):
             "label": PROJECT_LABEL.get(what, what), "n": len(ps), "n_measured": len(imps),
             "median": median(imps), "iqr_mean": mean_ex, "outliers": outliers, "max": max(imps) if imps else None,
             "values": imps if len(imps) < 4 else None,
+            "imps": sorted(imps),
             "ratio_median": median([p["ratio"] for p in ps if p["ratio"]]),
             "top": [{k: p[k] for k in ("date", "head", "imp", "ratio")} for p in ranked[:3]],
             "worst": [{k: p[k] for k in ("date", "head", "imp", "ratio")} for p in ranked[-3:][::-1]] if len(ranked) > 3 else [],
@@ -459,11 +462,82 @@ def svg_linear_bars(points, label, W=720, H=220, accent_max=True, value_fmt="{:,
     return "\n".join(P)
 
 
-def build_charts(cur, w001d, z01d, z01w):
+def svg_project_strip(cur, prev, W=720):
+    """プロジェクト × 月（当月・前月・前々月）の 1 本ごとの IMP。点が 1 投稿、オレンジの線が中央値（対数軸）"""
+    months = [cur] + list(prev)
+    whats = set()
+    for m in months:
+        whats |= {w for w, st in m["by_project"].items() if st.get("imps")}
+    if not whats:
+        return ""
+    lead = ["W001", "W001r", "z01", "z01r"]
+    order = [w for w in lead if w in whats] + sorted(whats - set(lead), key=lambda w: (-(cur["by_project"].get(w, {}).get("n", 0)), w))
+    ml, mr, mt, mb, r, step = 196, 132, 26, 28, 2.6, 5.6
+    allv = [v for m in months for st in m["by_project"].values() for v in st.get("imps", [])]
+    lo, hi = math.floor(math.log10(min(allv))), math.ceil(math.log10(max(allv)))
+    hi = max(hi, lo + 1)
+    G3, G4, G5, ACC, ORG = ("var(--sl-color-gray-3)", "var(--sl-color-gray-4)", "var(--sl-color-gray-5)",
+                            "var(--sl-color-accent)", "var(--sl-color-orange)")
+
+    def x(v):
+        return ml + (math.log10(v) - lo) / (hi - lo) * (W - ml - mr)
+
+    rows = []   # (what, 月index, 月, stats, dots, 行の高さ)
+    for w in order:
+        for i, m in enumerate(months):
+            st = m["by_project"].get(w)
+            if not st or not st.get("imps"):
+                continue
+            cols, dots = {}, []
+            for v in st["imps"]:
+                b = round((x(v) - ml) / step)
+                k = cols.get(b, 0)
+                cols[b] = k + 1
+                dots.append((ml + b * step, k, v))
+            rows.append((w, i, m, st, dots, max(20, max(cols.values()) * step + 9)))
+    H = round(mt + sum(rw[5] for rw in rows) + 5 * len(order) + mb)
+    P = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="プロジェクト別の 1 本ごとのインプレッション（当月・前月・前々月・対数スケール）" style="max-width:{W}px;font-family:inherit">']
+    P.append(f'<circle cx="{ml+4}" cy="11" r="3" style="fill:{ACC}"/><text x="{ml+12}" y="15" style="fill:{G3};font-size:11px">当月</text>')
+    P.append(f'<circle cx="{ml+54}" cy="11" r="3" style="fill:{G4}"/><text x="{ml+62}" y="15" style="fill:{G3};font-size:11px">前月・前々月</text>')
+    P.append(f'<line x1="{ml+150}" x2="{ml+150}" y1="4" y2="18" style="stroke:{ORG};stroke-width:2.5"/><text x="{ml+158}" y="15" style="fill:{G3};font-size:11px">中央値</text>')
+    bottom = H - mb
+    for e in range(lo, hi + 1):
+        xx = round(x(10 ** e), 1)
+        lab = {2: "100", 3: "1,000", 4: "1万", 5: "10万", 6: "100万", 7: "1,000万"}.get(e, f"10^{e}")
+        dash = ";stroke-dasharray:4 3" if e == 4 else ""
+        P.append(f'<line x1="{xx}" x2="{xx}" y1="{mt}" y2="{bottom}" style="stroke:{G4 if e == 4 else G5};stroke-width:1{dash}"/>')
+        P.append(f'<text x="{xx}" y="{bottom+15}" text-anchor="middle" style="fill:{G3};font-size:11px">{lab}</text>')
+    y, last = mt, None
+    for w, i, m, st, dots, h in rows:
+        if w != last:
+            if last is not None:
+                y += 5
+                P.append(f'<line x1="8" x2="{W-8}" y1="{y-2.5}" y2="{y-2.5}" style="stroke:{G5};stroke-width:1"/>')
+            P.append(f'<text x="8" y="{y+h/2+4:.1f}" style="fill:{G3};font-size:11.5px;font-weight:600">{PROJECT_LABEL.get(w, w)}</text>')
+            last = w
+        base = y + h - 3
+        mon = f"{int(m['month'][5:])}月"
+        P.append(f'<text x="{ml-10}" y="{y+h/2+4:.1f}" text-anchor="end" style="fill:{G3};font-size:11px{";font-weight:600" if i == 0 else ""}">{mon}</text>')
+        for cx, k, v in dots:
+            P.append(f'<circle cx="{cx:.1f}" cy="{base-r-k*step:.1f}" r="{r}" style="fill:{ACC if i == 0 else G4}"><title>{w} {mon}: {v:,}</title></circle>')
+        md = st["median"]
+        few = st["n_measured"] < 4   # n<4 は中央値を出さない（点で読む）
+        if md and not few:
+            xm = round(x(md), 1)
+            P.append(f'<line x1="{xm}" x2="{xm}" y1="{y+2}" y2="{base+1}" style="stroke:{ORG};stroke-width:2"/>')
+        note = f'{st["n_measured"]}本・中央値 {md:,.0f}' if (md and not few) else f'{st["n_measured"]}本'
+        P.append(f'<text x="{W-mr+10}" y="{y+h/2+4:.1f}" style="fill:{G3};font-size:10.5px">{note}</text>')
+        y += h
+    P.append("</svg>")
+    return "\n".join(P)
+
+
+def build_charts(cur, w001d, z01d, z01w, prev=()):
     daily_pts = [(x["date"][8:].lstrip("0"), x["imp"]) for x in cur["daily_imp"]]
     ym = cur["month"]
     return {
         "daily_imp": svg_linear_bars(daily_pts, f"{ym} の日次インプレッション"),
+        "project_imp": svg_project_strip(cur, prev),
         "w001_dist": svg_log_bars(w001d["points"], f"W001 長文の実インプレッション（{w001d['since']} 以降・対数スケール）", 600, 300000),
         "z01_dist": svg_log_bars(z01d["points"], f"z01 短文の実インプレッション（{z01d['since']} 以降・対数スケール）", 400, 300000, median_line=z01d["median"]),
         "z01_weekly_median": svg_linear_bars([(s["week_id"][5:], s["median"]) for s in z01w], "z01 週中央値（直近13週）", accent_max=False),
@@ -495,7 +569,7 @@ def run(ym, cache_dir=None):
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "month": ym,
         "current": cur, "previous": prev, "weeks": weeks, "z01_weekly": z01w,
         "w001_distribution": w001d, "z01_distribution": z01d,
-        "charts": build_charts(cur, w001d, z01d, z01w), "caveats": caveats,
+        "charts": build_charts(cur, w001d, z01d, z01w, prev), "caveats": caveats,
     }
 
 
