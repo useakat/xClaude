@@ -275,10 +275,15 @@ def profile_follow_stats(ps):
     }
 
 
+def base_what(what):
+    """リライト（W001r・W003r・z01r など）は元投稿の型に分類する"""
+    return what[:-1] if what and what.endswith("r") and len(what) > 1 else what
+
+
 def project_stats(posts):
     by = defaultdict(list)
     for p in posts:
-        by[p["what"]].append(p)
+        by[base_what(p["what"])].append(p)
     out = {}
     for what, ps in by.items():
         imps = [p["imp"] for p in ps if p["imp"]]
@@ -289,6 +294,8 @@ def project_stats(posts):
             "median": median(imps), "iqr_mean": mean_ex, "outliers": outliers, "max": max(imps) if imps else None,
             "values": imps if len(imps) < 4 else None,
             "imps": sorted(imps),
+            "n_rewrite": sum(1 for p in ps if p["what"] != what),
+            "rewrite_imps": sorted(p["imp"] for p in ps if p["imp"] and p["what"] != what),
             "ratio_median": median([p["ratio"] for p in ps if p["ratio"]]),
             "top": [{k: p[k] for k in ("date", "head", "imp", "ratio")} for p in ranked[:3]],
             "worst": [{k: p[k] for k in ("date", "head", "imp", "ratio")} for p in ranked[-3:][::-1]] if len(ranked) > 3 else [],
@@ -472,7 +479,7 @@ def svg_project_strip(cur, prev, W=720):
         return ""
     lead = ["W001", "W001r", "z01", "z01r"]
     order = [w for w in lead if w in whats] + sorted(whats - set(lead), key=lambda w: (-(cur["by_project"].get(w, {}).get("n", 0)), w))
-    ml, mr, mt, mb, r, step = 196, 132, 26, 28, 2.6, 5.6
+    ml, mr, mt, mb, r, step = 180, 172, 26, 28, 2.6, 5.6
     allv = [v for m in months for st in m["by_project"].values() for v in st.get("imps", [])]
     lo, hi = math.floor(math.log10(min(allv))), math.ceil(math.log10(max(allv)))
     hi = max(hi, lo + 1)
@@ -489,17 +496,23 @@ def svg_project_strip(cur, prev, W=720):
             if not st or not st.get("imps"):
                 continue
             cols, dots = {}, []
+            rw = list(st.get("rewrite_imps") or [])
             for v in st["imps"]:
                 b = round((x(v) - ml) / step)
                 k = cols.get(b, 0)
                 cols[b] = k + 1
-                dots.append((ml + b * step, k, v))
+                is_r = v in rw
+                if is_r:
+                    rw.remove(v)
+                dots.append((ml + b * step, k, v, is_r))
             rows.append((w, i, m, st, dots, max(20, max(cols.values()) * step + 9)))
     H = round(mt + sum(rw[5] for rw in rows) + 5 * len(order) + mb)
     P = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="プロジェクト別の 1 本ごとのインプレッション（当月・前月・前々月・対数スケール）" style="max-width:{W}px;font-family:inherit">']
     P.append(f'<circle cx="{ml+4}" cy="11" r="3" style="fill:{ACC}"/><text x="{ml+12}" y="15" style="fill:{G3};font-size:11px">当月</text>')
     P.append(f'<circle cx="{ml+54}" cy="11" r="3" style="fill:{G4}"/><text x="{ml+62}" y="15" style="fill:{G3};font-size:11px">前月・前々月</text>')
     P.append(f'<line x1="{ml+150}" x2="{ml+150}" y1="4" y2="18" style="stroke:{ORG};stroke-width:2.5"/><text x="{ml+158}" y="15" style="fill:{G3};font-size:11px">中央値</text>')
+    if any(st.get("rewrite_imps") for m in months for st in m["by_project"].values()):
+        P.append(f'<circle cx="{ml+214}" cy="11" r="2.4" style="fill:none;stroke:{G3};stroke-width:1.4"/><text x="{ml+222}" y="15" style="fill:{G3};font-size:11px">リライト（元の型に含める）</text>')
     bottom = H - mb
     for e in range(lo, hi + 1):
         xx = round(x(10 ** e), 1)
@@ -518,14 +531,18 @@ def svg_project_strip(cur, prev, W=720):
         base = y + h - 3
         mon = f"{int(m['month'][5:])}月"
         P.append(f'<text x="{ml-10}" y="{y+h/2+4:.1f}" text-anchor="end" style="fill:{G3};font-size:11px{";font-weight:600" if i == 0 else ""}">{mon}</text>')
-        for cx, k, v in dots:
-            P.append(f'<circle cx="{cx:.1f}" cy="{base-r-k*step:.1f}" r="{r}" style="fill:{ACC if i == 0 else G4}"><title>{w} {mon}: {v:,}</title></circle>')
+        for cx, k, v, is_r in dots:
+            col = ACC if i == 0 else G4
+            sty = f"fill:none;stroke:{col};stroke-width:1.4" if is_r else f"fill:{col}"
+            P.append(f'<circle cx="{cx:.1f}" cy="{base-r-k*step:.1f}" r="{r - 0.6 if is_r else r}" style="{sty}"><title>{w} {mon}: {v:,}{"（リライト）" if is_r else ""}</title></circle>')
         md = st["median"]
         few = st["n_measured"] < 4   # n<4 は中央値を出さない（点で読む）
         if md and not few:
             xm = round(x(md), 1)
             P.append(f'<line x1="{xm}" x2="{xm}" y1="{y+2}" y2="{base+1}" style="stroke:{ORG};stroke-width:2"/>')
         note = f'{st["n_measured"]}本・中央値 {md:,.0f}' if (md and not few) else f'{st["n_measured"]}本'
+        if st.get("n_rewrite"):
+            note = note.replace("本", f'本（リライト{st["n_rewrite"]}）', 1)
         P.append(f'<text x="{W-mr+10}" y="{y+h/2+4:.1f}" style="fill:{G3};font-size:10.5px">{note}</text>')
         y += h
     P.append("</svg>")

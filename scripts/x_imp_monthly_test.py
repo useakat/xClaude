@@ -88,6 +88,11 @@ def to_int(s):
         return None
 
 
+def base_type(t):
+    """リライト（W001r・W003r・z01r など）は元投稿の型に分類する"""
+    return t[:-1] if t.endswith("r") and len(t) > 1 and t != UNRECORDED else t
+
+
 def load_posts(outputs, xposts, as_of):
     """通常ポストの一覧 [{date, imp, L, type, head, url}] と、成熟前で除いた投稿の日付一覧"""
     what = {}
@@ -112,7 +117,7 @@ def load_posts(outputs, xposts, as_of):
         if dt.date() > cutoff:
             immature.append(dt.date())
             continue
-        posts.append({"date": dt.date(), "imp": imp, "L": math.log10(imp), "type": what.get(tid, UNRECORDED),
+        posts.append({"date": dt.date(), "imp": imp, "L": math.log10(imp), "type": base_type(what.get(tid, UNRECORDED)),
                       "head": r[col["ポスト本文"]].replace("\n", " ")[:30], "url": f"https://x.com/i/web/status/{tid}"})
     posts.sort(key=lambda p: p["date"])
     return posts, immature
@@ -415,6 +420,7 @@ def run(ym, as_of, cache_dir=None):
         "拡散の割合は 1 か月では判定できないのが普通。3 か月分をまとめて見る",
         "型ごとの比較は両月とも 15 本以上ある型だけ。W001 は本数が少なく対象外",
         "what_id が outputs に無い投稿は「未記録」として 1 つの型に扱う",
+        "リライト（W001r・W003r・z01r）は元投稿の型に含めている",
     ]
     res["charts"] = build_charts(res, prev, cur)
     res["summary"] = build_text(res)
