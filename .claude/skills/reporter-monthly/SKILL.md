@@ -200,11 +200,15 @@ for d in details:
 
 X の「インプ → プロフ → フォロー / note到達」を当月と前月で比べ、月報の「◆ X プロフ導線指標」ブロックをそのまま出力する。
 
-- データ：日次記録 R「インプ」・S「プロフ」・M「新規フォロヷ数」（アカウント全体の日次実数）、note流入元「X bio」（プロフ経由の note 到達）
+- データ：日次記録 R「インプ」・S「プロフ」・M「新規フォロヷ数」（アカウント全体の日次実数）、note流入元「X bio」（プロフ経由の note 到達）、X投稿一覧（投稿ごとのインプレッション）
+- 投稿本数：X投稿一覧の「通常ポスト＋引用RT」（リプライを除く。日次記録の「ポスト数」と一致）。1本あたり平均インプ：同じ投稿のインプレッションの平均。インプレッションは投稿から最大 8 日分の累積なので、月初に実行すると当月末の投稿は伸び切っておらず、当月の平均は低めに出る（前月側は成熟済み）
 - 率：アクセス率＝プロフ÷インプ、フォロー率＝新規フォロー÷プロフ、到達率＝note到達÷プロフ
-- 矢印（↑/↓）は**率だけ**に付ける。**日単位ブートストラップと並べ替え（日）の両方が、有意水準 10% で有意なときだけ**付ける。実数（総インプ・プロフアクセス・フォロー・note到達）は検定せず、矢印を付けない
+- 矢印（↑/↓）は次の2種類だけに、**有意水準 10% で有意なときだけ**付ける。それ以外の実数（投稿本数・総インプ・プロフアクセス・フォロー・note到達）は検定せず、矢印を付けない
+  - **率（アクセス率・フォロー率・到達率）**：日単位ブートストラップと並べ替え（日）の**両方**が有意
+  - **1本あたり平均インプ**：投稿ごとブートストラップ（投稿を1単位として復元抽出し、月の平均の差を比べる）が有意
   - この判定方法は、率の判定を同じ条件のシミュレーション（日次の実データを3日ブロックで引き直し、差なし／差ありを再現）で比べて決めた（2026-12-03）。この2つは、3つの率のどれでも誤判定が名目 10% 付近以下だった。単純な比率検定や過分散補正の二項は、アクセス率・到達率で誤判定が 30〜40% あった
   - 1 か月（約 30 日）ずつの比較で拾えるのは大きな変化だけ。フォロー率・アクセス率は 3 割減／3 割増でおよそ半分の検出力、半減なら約 9 割。**到達率は分子が月 10 件前後で検出力が低く（半減でも 2 割以下）、矢印は付きにくい**。矢印が無い＝変化が無い、ではない
+  - 1本あたり平均インプは投稿ごとのばらつきが大きく（月に 25〜76 本でも）、検出力が低い。シミュレーションでは、平均が 3 割下がっても拾える確率は 2 割程度、差が無いのに有意と出る確率は 16%。矢印が付くのは大きな変化のときだけ
 - note到達は 2026-10-09 より前を使わない（転送サイトの案内ページ化前でスキャナの自動アクセスが混入。導線ダッシュボードの FUNNEL_START と同じ）。到達率の分母のプロフも同じ期間にそろえる
 - シート読み取りは routine でも止まらない `scripts/sheets_values.py` を使う
 
@@ -215,6 +219,7 @@ REPO=$(git rev-parse --show-toplevel)
 TMP=$(mktemp -d)
 python3 "$REPO/scripts/sheets_values.py" get "$SS" "日次記録!A:AB" > "$TMP/daily.json" 2>/dev/null
 python3 "$REPO/scripts/sheets_values.py" get "$SS" "note流入元!A:P" > "$TMP/ref.json" 2>/dev/null
+python3 "$REPO/scripts/sheets_values.py" get "$SS" "X投稿一覧!A:AC" > "$TMP/xposts.json" 2>/dev/null
 python3 - "$MONTH_ID" "$TMP" <<'EOF'
 import json, sys, random
 from datetime import datetime, date, timedelta
@@ -248,7 +253,25 @@ def days(mon):
     return out
 C, P = days(cur), days(prev)
 Cr = [x for x in C if x['dt'] >= FUNNEL_START]; Pr = [x for x in P if x['dt'] >= FUNNEL_START]
+xp = json.load(open(f'{tmp}/xposts.json'))['values']; xh = xp[0]
+xdt, xkind, ximp = xh.index('投稿日時'), xh.index('ポスト種類'), xh.index('インプレッション')
+def post_imps(mon):   # 通常ポスト＋引用RT（リプライを除く）のインプレッション
+    out = []
+    for r in xp[1:]:
+        if len(r) <= max(xdt, xkind, ximp) or r[xkind] not in ('通常ポスト', '引用RT'): continue
+        dt = None
+        for f in ('%Y/%m/%d %H:%M:%S', '%Y/%m/%d %H:%M', '%Y/%m/%d'):
+            try: dt = datetime.strptime(r[xdt].strip(), f).date(); break
+            except: pass
+        if dt and (dt.year, dt.month) == (mon.year, mon.month): out.append(ti(r[ximp]) or 0)
+    return out
+PC, PP = post_imps(cur), post_imps(prev)
 S = lambda x, k: sum(r[k] for r in x)
+def post_boot(a, b, B=20000):   # 投稿ごとブートストラップ（投稿を1単位として復元抽出）月の平均の差 両側 p
+    if not a or not b: return 1.0
+    mean = lambda x: sum(x) / len(x)
+    le = sum(1 for _ in range(B) if mean(random.choices(a, k=len(a))) - mean(random.choices(b, k=len(b))) <= 0) / B
+    return 2 * min(le, 1 - le)
 def rate_of(x, num, den):
     D = S(x, den); return S(x, num) / D if D else 0.0
 def boot(a, b, num, den, B=20000):   # 日単位ブートストラップ（日を1日ずつ復元抽出）両側 p
@@ -273,12 +296,18 @@ for k, (a, b, num, den) in {'acc': (C, P, 'prof', 'imp'), 'fol': (C, P, 'fol', '
     pb, pp = boot(a, b, num, den), perm(a, b, num, den)
     rates[k] = (cv, pv, pb, pp)
     print(f'# {k}: 当月={cv:.5f} 前月={pv:.5f} 日単位ブートストラップp={pb:.3g} 並べ替えp={pp:.3g}')
+mc = sum(PC) / len(PC) if PC else 0.0; mp = sum(PP) / len(PP) if PP else 0.0
+pm = post_boot(PC, PP)
+print(f'# 投稿: 当月={len(PC)}本 前月={len(PP)}本 1本あたり平均 当月={mc:.0f} 前月={mp:.0f} 投稿ごとブートストラップp={pm:.3g}')
+post_arrow = (' ↑' if mc > mp else ' ↓') if (pm < 0.10 and mc != mp) else ''
 def arrow(k):
     cv, pv, pb, pp = rates[k]
     return (' ↑' if cv > pv else ' ↓') if (pb < 0.10 and pp < 0.10 and cv != pv) else ''
 def cnt(k): return f'{S(C, k):,}【{S(P, k):,}】'
 def pct(k, nd): cv, pv = rates[k][:2]; return f'{cv*100:.{nd}f}%{arrow(k)}【{pv*100:.{nd}f}%】'
 print('◆ X プロフ導線指標（【】内は先月の数字）')
+print(f'　・投稿本数: {len(PC)}【{len(PP)}】')
+print(f'　・1本あたり平均インプ: {mc:,.0f}{post_arrow}【{mp:,.0f}】')
 print(f'　・総インプ: {cnt("imp")}')
 print(f'　・プロフアクセス: {cnt("prof")}')
 print(f'　　└ アクセス率: {pct("acc", 2)}')
@@ -291,7 +320,7 @@ rm -rf "$TMP"
 ```
 
 - `#` で始まる行は検定の内訳（当月・前月・2つの方法の p値）。STEP 6 の分析材料として記憶する（月報には載せない）
-- `◆ X プロフ導線指標` 以降の 8 行を `funnel_block` として記憶し、STEP 7 でそのまま貼る（数値・矢印を手で書き換えない）
+- `◆ X プロフ導線指標` 以降の 10 行を `funnel_block` として記憶し、STEP 7 でそのまま貼る（数値・矢印を手で書き換えない）
 - 月末の日次記録が未記入の日は自動で除外される。note流入元の同期は 1 日遅れることがあるので、月初 1 日の実行では前月末日の到達が少なめに出る場合がある
 
 ---
@@ -441,7 +470,7 @@ STEP 4 で読み込んだ日報・週報の内容をもとに、以下を生成�
 ## ▼ 悪かったこと、できなかったこと
 - 事実ベースで淡々と書く。自己攻撃・言い訳なし
 - STEP 4.5 の推移表でポスト数・IMP が伸びていない部分があれば構造的問題として記述する
-- STEP 3.5 の X プロフ導線指標は、**矢印のついた率の変化だけ**を「有意な変化」として根拠に使う。矢印のない率の変化は、検出力が足りないだけの場合があるので、「上がった／下がった」と断定しない。実数（総インプ・プロフ・フォロー・note到達）は検定していないので、増減の事実だけを書く
+- STEP 3.5 の X プロフ導線指標は、**矢印のついた率の変化だけ**を「有意な変化」として根拠に使う。矢印のない率の変化は、検出力が足りないだけの場合があるので、「上がった／下がった」と断定しない。1本あたり平均インプも、矢印があるときだけ根拠に使う。投稿本数・総インプ・プロフ・フォロー・note到達は検定していないので、増減の事実だけを書く
 
 ## ▼ 次月への改善、やるべきこと
 - STEP 5 で計画ファイルを読み込めた場合：`## 目標` の数値（note収益・X IMP）・note 価格と本数・X 投稿頻度を具体数字として明記する
@@ -479,7 +508,7 @@ title: 月報 [month_label]
 　・アフィリエイト：[affiliate]円
 　合計: [total]円
 
-[STEP 3.5 の funnel_block（8 行）をそのまま貼る]
+[STEP 3.5 の funnel_block（10 行）をそのまま貼る]
 
 ◆ 1か月を振り返って総評
 
