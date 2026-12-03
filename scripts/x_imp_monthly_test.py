@@ -615,10 +615,10 @@ def build_block(res):
     L = [f"**前月との IMP の差（{pl} → {cl}）** — 通常ポスト・投稿後 {res['mature_days']} 日以上の {res['n_prev']}本 → {res['n_cur']}本", "",
          f"> 読み方: **{res['verdict']}**", ""]
     if ch["composition"]:
-        L += ["**型ごとの投稿数** — どの型が増減したか", ch["composition"], ""]
+        L += ["**型ごとの投稿数** — どの型が増減したか", "", ch["composition"], ""]   # SVG の前は空行（無いと Wiki で図が消える）
     if ch["dist"]:
         mark = "オレンジの線が普段の中心、破線が 1 万" if res["stage_a"] else "破線が 1 万"
-        L += [f"**1 本ごとのインプ** — 点が 1 投稿（横軸は対数）。{mark}", ch["dist"], ""]
+        L += [f"**1 本ごとのインプ** — 点が 1 投稿（横軸は対数）。{mark}", "", ch["dist"], ""]
     L += build_table(res)
     L += ["", f"<small>判定は並べ替え検定の p 値が {res['alpha']:.2f} 未満のときだけ「上がった／下がった」。「普段の中心」は拡散した投稿を除いた、ふだんの 1 本あたりのインプの目安。</small>"]
     return L

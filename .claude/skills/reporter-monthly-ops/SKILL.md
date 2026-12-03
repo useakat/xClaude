@@ -215,7 +215,7 @@ python3 -c "import json;print('\n'.join(json.load(open('/root/xClaude/logs/ops_m
 週次と同じ型。色は必ず `var(--sl-color-red/green/orange/accent/gray-3/gray-4/gray-5)` を使い、生の色コードは使わない。
 
 1. **KPI タイル**（冒頭サマリーの直後）：6 枚。月間インプ＋前月／X 投稿本数（W001 n・z01 n）／W001 本数＋基準（週 2 本 × 週数）／note 公開本数／0本日数／当月最大 IMP＋倍率。基準未達は `color:var(--sl-color-red)`
-2. **チャート 4 枚**（このほか STEP 2.5 の `block` に図が 2 枚入っている）：JSON の `charts` の SVG をそのまま貼る。`daily_imp`（① の冒頭）、`z01_weekly_median`（z01 ベースラインの段落）、`w001_dist`・`z01_dist`（分散記録の段落）。チャートの前に 1 行の見出し文（n・中央値・何を見るか）を置く
+2. **チャート 4 枚**（このほか STEP 2.5 の `block` に図が 2 枚入っている）：JSON の `charts` の SVG をそのまま貼る。`daily_imp`（① の冒頭）、`z01_weekly_median`（z01 ベースラインの段落）、`w001_dist`・`z01_dist`（分散記録の段落）。チャートの前に 1 行の見出し文（n・中央値・何を見るか）を置く。**見出し文と `<svg` の間、`</svg>` の後には必ず空行を入れる**（空行が無いと SVG が段落の中に入り、Wiki で図が表示されない）
 3. **判定の色付け**：表内の ○＝green・×＝red・△／保留＝orange（`<span style="color:var(--sl-color-red);font-weight:700">×</span>` の形）
 
 KPI タイルの型：
