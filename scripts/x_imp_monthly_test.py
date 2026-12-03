@@ -618,7 +618,8 @@ def build_block(res):
     """レポートにそのまま貼る Markdown（見出し・読み方・図 2 枚・表）"""
     cl, pl = month_label(res["month"]), month_label(res["prev_month"])
     ch = res["charts"]
-    L = [f"**前月との IMP の差（{pl} → {cl}）** — 通常ポスト・投稿後 {res['mature_days']} 日以上の {res['n_prev']}本 → {res['n_cur']}本", "",
+    L = [f"#### 前月との IMP の差（{pl} → {cl}）", "",
+         f"通常ポストのうち、投稿後 {res['mature_days']} 日以上たった {res['n_prev']}本（{pl}）と {res['n_cur']}本（{cl}）を比べる。", "",
          f"> 読み方: **{res['verdict']}**", ""]
     if ch["composition"]:
         L += ["**型ごとの投稿数** — どの型が増減したか", "", ch["composition"], ""]   # SVG の前は空行（無いと Wiki で図が消える）
