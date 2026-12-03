@@ -479,7 +479,7 @@ def svg_project_strip(cur, prev, W=720):
         return ""
     lead = ["W001", "W001r", "z01", "z01r"]
     order = [w for w in lead if w in whats] + sorted(whats - set(lead), key=lambda w: (-(cur["by_project"].get(w, {}).get("n", 0)), w))
-    ml, mr, mt, mb, r, step = 180, 172, 26, 28, 2.6, 5.6
+    ml, mr, mt, mb, r, step = 170, 214, 26, 28, 2.6, 5.6
     allv = [v for m in months for st in m["by_project"].values() for v in st.get("imps", [])]
     lo, hi = math.floor(math.log10(min(allv))), math.ceil(math.log10(max(allv)))
     hi = max(hi, lo + 1)
