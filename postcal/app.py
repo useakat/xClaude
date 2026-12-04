@@ -30,7 +30,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
 
-from . import db, kinds
+from . import db, kinds, nbapi
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
@@ -644,6 +644,8 @@ routes = [
     Route("/memos/{memo_id:int}/delete", memo_delete, methods=["POST"]),
     Route("/import", import_now, methods=["POST"]),
     Route("/routines/{key}/run", run_routine, methods=["POST"]),
+    Route("/api/nb/jobs", nbapi.create_job, methods=["POST"]),             # NotebookLM 中継（X-NB-Token 認証）
+    Route("/api/nb/jobs/{job_id}", nbapi.get_job),
     Route("/healthz", healthz),
     Mount("/m", StaticFiles(directory=db.MEDIA_DIR), name="media"),       # 公開（Threads が取得）
     Mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static"),

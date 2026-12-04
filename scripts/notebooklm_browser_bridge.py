@@ -42,6 +42,15 @@ import sys
 import time
 from pathlib import Path
 
+# クラウドの routine は外向き通信が HTTPS だけで、SSH で Windows に届かない。
+# SSH の接続先が無く中継先（VPS の postcal /api/nb/*）がある環境では、中継クライアントへ切り替える。
+# 依存（dotenv・vendor/notebooklm）を読む前に分岐する（クラウドには入っていないため）。
+if (__name__ == "__main__" and not os.environ.get("NOTEBOOKLM_SSH_HOST")
+        and os.environ.get("NOTEBOOKLM_RELAY_URL")):
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from nb_relay_client import main as _relay_main
+    sys.exit(_relay_main())
+
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
