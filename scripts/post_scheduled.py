@@ -4,6 +4,9 @@ postcal（予約カレンダー）の予約を、cron の枠で X と Threads �
 
 使い方（run_xonepoint_post.sh 等の先頭から呼ぶ。Gmail キューより先）:
   python3 scripts/post_scheduled.py <6|12|17|20> [--dry-run] [--date YYYY-MM-DD]
+  python3 scripts/post_scheduled.py --id <予約番号> [--dry-run]
+    … postcal の「今すぐ投稿」ボタン用。枠を待たずに、その予約（draft / queued）を 1 件だけ投稿する。
+      成功したら予約の日時を「今日・今の時」に書き換える（元の仮の枠を空ける）。失敗時は日時を変えない
 
 流れ（post_from_email.sh L205-300 と同じ順序）:
   1. 今日（JST）の枠で status=queued の行を 1 件、原子的に posting にする。無ければ exit 20
@@ -88,15 +91,30 @@ def notify_failure(post: dict, error: str, dry_run: bool):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("slot", type=int, choices=kinds.SLOTS)
+    ap.add_argument("slot", type=int, choices=kinds.SLOTS, nargs="?")
+    ap.add_argument("--id", type=int, default=0, dest="post_id",
+                    help="この予約番号を今すぐ投稿する（draft / queued のみ）。slot・--date とは併用しない")
     ap.add_argument("--dry-run", action="store_true", help="投稿せずコマンド列を表示。行の状態も変えない")
     ap.add_argument("--date", default="", help="対象日（既定: 今日 JST）。テスト用")
     args = ap.parse_args()
+    if bool(args.post_id) == (args.slot is not None) or (args.post_id and args.date):
+        ap.error("slot か --id のどちらか一方を指定してください（--id と --date は併用不可）")
 
     today = args.date or datetime.now(JST).strftime("%Y-%m-%d")
     con = db.connect()
     try:
-        if args.dry_run:
+        if args.post_id:
+            if args.dry_run:
+                post = db.get(con, args.post_id)
+                if post and post["status"] not in ("draft", "queued"):
+                    post = None
+            else:
+                post = db.claim_id(con, args.post_id)
+            if not post:
+                log(f"予約 #{args.post_id}: 今すぐ投稿できる状態（下書き・予約）ではありません")
+                return 20
+            log(f"予約 #{post['id']} を今すぐ投稿します（元の日時 {post['post_date']} {post['slot']}時）")
+        elif args.dry_run:
             r = con.execute("SELECT id FROM posts WHERE post_date=? AND slot=? AND status='queued' ORDER BY id LIMIT 1",
                             (today, args.slot)).fetchone()
             post = db.get(con, r["id"]) if r else None
@@ -105,6 +123,11 @@ def main() -> int:
         if not post:
             log(f"{today} {args.slot}時: 予約なし")
             return 20
+        # 今すぐ投稿は、成功したら予約の日時を実際に投稿した日・時に直す（元の仮の枠を空ける）
+        moved = {}
+        if args.post_id:
+            now = datetime.now(JST)
+            moved = {"post_date": now.strftime("%Y-%m-%d"), "slot": now.hour}
         log(f"予約 #{post['id']} を処理（{post['post_date']} {post['slot']}時 / {post['kind']} → {post['what_id']} / "
             f"メディア{len(post['media'])} / リプ{len(post['replies'])} / Threads={'ON' if post['threads_enabled'] else 'OFF'}）")
 
@@ -194,7 +217,7 @@ def main() -> int:
         if not args.dry_run:
             note = "\n".join(reply_errors + ([th_note] if th_note else []))
             db.set_status(con, post["id"], "posted", x_url=tweet_url, threads_url=threads_url if threads_url != "(dry-run)" else "",
-                          error=note, posted_at=db.now_jst())
+                          error=note, posted_at=db.now_jst(), **moved)
             if note:
                 notify_failure(post, "X 本文は投稿済み。以下は部分的な失敗:\n" + note, args.dry_run)
         log(f"✓ 予約 #{post['id']} 完了")

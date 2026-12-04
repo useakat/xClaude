@@ -206,6 +206,19 @@ def claim_due(con, post_date: str, slot: int):
     return get(con, r["id"])
 
 
+def claim_id(con, post_id: int):
+    """指定した予約（draft / queued）を原子的に posting にして返す（「今すぐ投稿」用）。
+
+    二度押しや cron の枠と重なっても、posting にできるのは 1 回だけ。できなければ None
+    """
+    cur = con.execute("UPDATE posts SET status='posting', updated_at=? WHERE id=? AND status IN ('draft','queued')",
+                      (now_jst(), post_id))
+    con.commit()
+    if cur.rowcount != 1:
+        return None
+    return get(con, post_id)
+
+
 # ---------------- メモ ----------------
 
 def split_csv(s: str) -> list:

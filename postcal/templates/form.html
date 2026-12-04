@@ -35,6 +35,8 @@
     <label>日付 <input type="date" name="post_date" value="{{ post.post_date }}" required {% if locked %}disabled{% endif %}></label>
     <label>時刻
       <select name="slot" {% if locked %}disabled{% endif %}>
+        {# 「今すぐ投稿」した予約は、枠（6/12/17/20 時）以外の実際に投稿した時が入る #}
+        {% if post.slot not in slots %}<option value="{{ post.slot }}" selected>{{ post.slot }}:00</option>{% endif %}
         {% for s in slots %}<option value="{{ s }}" {% if s == post.slot %}selected{% endif %}>{{ s }}:00</option>{% endfor %}
       </select>
     </label>
@@ -103,7 +105,8 @@
   <div class="actions">
     {# 先頭の submit が Enter キーの既定。action なし＝状態は変えずに保存 #}
     <button type="submit" class="btn {{ '' if post.status == 'draft' else 'primary' }}">{{ ('下書きを保存' if post.status == 'draft' else '更新') if post.id else '登録' }}</button>
-    {% if post.status == 'draft' %}<button type="submit" name="action" value="approve" class="btn primary">投稿予約</button>{% endif %}
+    {% if post.status == 'draft' %}<button type="submit" name="action" value="approve" class="btn primary">投稿予約</button>
+    <button type="submit" name="action" value="post_now" class="btn" onclick="return confirm('今すぐ X に投稿します。取り消せません。よろしいですか？')">今すぐ投稿</button>{% endif %}
     {% if post.status == 'queued' and post.id %}<button type="submit" name="action" value="unapprove" class="btn">下書きに戻す</button>{% endif %}
     <a class="btn" href="/?month={{ post.post_date[:7] }}">戻る</a>
   </div>

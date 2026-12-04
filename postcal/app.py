@@ -350,7 +350,9 @@ async def update_post(request: Request):
         action = ((await request.form()).get("action") or "").strip()
         approve = action == "approve" and existing["status"] == "draft"
         unapprove = action == "unapprove" and existing["status"] == "queued"
-        if not errors and db.slot_taken(con, data["post_date"], data["slot"], exclude_id=post_id):
+        post_now = action == "post_now" and existing["status"] == "draft"
+        # 今すぐ投稿は枠を使わないので、仮の日時が他の予約と重なっていても止めない
+        if not post_now and not errors and db.slot_taken(con, data["post_date"], data["slot"], exclude_id=post_id):
             errors.append(f"{data['post_date']} {data['slot']}時 の枠にはすでに予約があります（1 枠 1 投稿）")
         if approve and not errors:
             now = datetime.now(db.JST)
@@ -372,6 +374,9 @@ async def update_post(request: Request):
             _remove_media_file(name)
     finally:
         con.close()
+    if post_now:
+        msg = await run_in_threadpool(_run_post_now, post_id)
+        return RedirectResponse(f"/?month={today_jst().strftime('%Y-%m')}&msg={quote(msg)}", status_code=303)
     msg = ("投稿予約しました" if approve else "下書きに戻しました" if unapprove else "更新しました") + f"（#{post_id}）"
     return RedirectResponse(f"/?month={data['post_date'][:7]}&msg={msg}", status_code=303)
 
@@ -391,6 +396,44 @@ async def delete_post(request: Request):
     for m in p["media"]:
         _remove_media_file(m["name"])
     return RedirectResponse(f"/?month={p['post_date'][:7]}&msg=削除しました（#{post_id}）", status_code=303)
+
+
+# ---------------- 今すぐ投稿（下書きの「今すぐ投稿」ボタン） ----------------
+
+POST_NOW_SCRIPT = os.path.join(os.path.dirname(HERE), "scripts", "post_scheduled.py")
+POST_NOW_TIMEOUT = 900   # 秒。動画のアップロードと Threads 転載を含むので余裕を持たせる
+
+
+def _run_post_now(post_id: int) -> str:
+    """cron の枠と同じ投稿処理（scripts/post_scheduled.py）を、この予約 1 件について今すぐ実行する。
+
+    X → 続きの投稿 → outputs 記録 → Threads 転載まで行い、画面に出す結果文を返す。
+    二重投稿の防止はスクリプト側（db.claim_id）が受け持つ。
+    """
+    env = dict(os.environ, MIRROR_THREADS="1")   # cron のラッパーと同じく Threads にも転載する
+    env.setdefault("HOME", "/root")              # systemd 配下では HOME が無いことがある（gws の認証に必要）
+    try:
+        r = subprocess.run(["/usr/bin/python3", POST_NOW_SCRIPT, "--id", str(post_id)],
+                           capture_output=True, text=True, timeout=POST_NOW_TIMEOUT,
+                           cwd=os.path.dirname(HERE), env=env)
+    except subprocess.TimeoutExpired:
+        return f"投稿が時間内に終わりませんでした（#{post_id}）。X を確認してから、画面を再読み込みしてください"
+    except OSError as e:
+        return f"投稿を実行できませんでした（{e}）"
+    con = db.connect()
+    try:
+        p = db.get(con, post_id)
+    finally:
+        con.close()
+    if r.returncode == 20:
+        return f"投稿しませんでした（#{post_id}）。すでに投稿中・投稿済みの可能性があります"
+    if r.returncode != 0 or not p or p["status"] != "posted":
+        detail = ((p or {}).get("error") or (r.stdout or "").strip()[-200:] or f"終了コード {r.returncode}")
+        return f"投稿に失敗しました（#{post_id}）: {detail[:200]}"
+    msg = f"投稿しました（#{post_id}） {p['x_url']}"
+    if p["error"]:
+        msg += f" ※ 一部失敗: {p['error'][:200]}"
+    return msg
 
 
 # ---------------- 予約ファイルの取り込み（「更新」ボタン） ----------------
