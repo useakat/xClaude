@@ -7,6 +7,11 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 
 ---
 
+## 2026-12-05
+
+- **自前のソース保管庫（`scripts/rag.py`）を追加し、`check-fact-lim` から `rag:<番号>` で使えるようにする** — NotebookLM の notebook と同じソースを VPS に写し、全文を Claude 自身が読んで判定する。原稿 2 本の比較で NotebookLM と同じ検出結果（3/3・4/4、誤検出 0）。[→報告書](../reports/20261205_rag_private_source_store/)
+- **NotebookLM ブリッジを同時に使えるようにする（Chrome との接続を常駐プロセスで共有）** — 1 件ずつの直列処理をやめ、複数のセッションが同時に使える。Deep Research 2 本の同時実行と、質問 2 件の並行処理（29 秒・48 秒）を確認。[→報告書](../reports/20261205_notebooklm_bridge_concurrent/)
+
 ## 2026-12-04
 
 - **月報（reporter-monthly）の導線指標を改修（投稿本数・中央値・倍率・検定方法の見直し）** — 総インプの下に投稿本数・投稿インプ中央値を追加し、実数は倍率表示。矢印は率と中央値だけに付け、率は日単位ブートストラップと並べ替えの両方が有意（アクセス率は投稿単位）のとき。「投稿経由の導線指標」は 11 月月報のみ手で追加（スキル未実装）。[→報告書](../reports/20261204_reporter_monthly_funnel_refinement/)
