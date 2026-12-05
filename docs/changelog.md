@@ -10,7 +10,8 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 ## 2026-12-05
 
 - **自前のソース保管庫（`scripts/rag.py`）を追加し、`check-fact-lim` から `rag:<番号>` で使えるようにする** — NotebookLM の notebook と同じソースを VPS に写し、全文を Claude 自身が読んで判定する。原稿 2 本の比較で NotebookLM と同じ検出結果（3/3・4/4、誤検出 0）。[→報告書](../reports/20261205_rag_private_source_store/)
-- **NotebookLM ブリッジを同時に使えるようにする（Chrome との接続を常駐プロセスで共有）** — 1 件ずつの直列処理をやめ、複数のセッションが同時に使える。Deep Research 2 本の同時実行と、質問 2 件の並行処理（29 秒・48 秒）を確認。[→報告書](../reports/20261205_notebooklm_bridge_concurrent/)
+- **NotebookLM ブリッジを同時に使えるようにする（Chrome との接続を常駐プロセスで共有）** — 1 件ずつの直列処理をやめ、複数のセッションが同時に使える。Deep Research 2 本の同時実行と、質問 2 件の並行処理（29 秒・48 秒）を確認。同日、旧版ブリッジに Chrome を落とされる不具合を修正（報告書に追記）。[→報告書](../reports/20261205_notebooklm_bridge_concurrent/)
+- **自前のソース保管庫の改善（判定前の自動同期・PDF 読み取り・検索）** — NotebookLM に足したソースを判定前に自動で取り込む。日本語 PDF の文字化けを pypdfium2 への差し替えで解消。全文が上限を超えるノートブックは検索で判定（原稿 2 本で全文方式と同じ結果）。[→報告書](../reports/20261205_rag_sync_pdf_search/)
 
 ## 2026-12-04
 
