@@ -18,6 +18,7 @@ NotebookLM ブラウザ経由ブリッジ（この環境側）
   python3 scripts/notebooklm_browser_bridge.py deep-research <notebook_id> "クエリ"
   python3 scripts/notebooklm_browser_bridge.py list-sources <notebook_id> [--ids]
   python3 scripts/notebooklm_browser_bridge.py delete-source <notebook_id> <source_id>
+  python3 scripts/notebooklm_browser_bridge.py export-sources <notebook_id> <出力ファイル.jsonl>
 
 ソースの品質について:
   deep-research は既定で「Deep Research が生成した報告書」をソースに含めない。
@@ -441,6 +442,36 @@ async def cmd_add_text(core, args):
     print(f"  ソース数: {before} → {before + 1}")
 
 
+async def cmd_export_sources(core, args):
+    """notebook の全ソースについて、NotebookLM が取り込んだ本文を JSONL に書き出す。
+
+    1 行 1 ソース（id / title / url / source_type / content / error）。NotebookLM が
+    チャットの根拠に使っている本文そのものなので、VPS から取得を拒否されるサイトの
+    本文も得られる。scripts/rag.py import-nblm が、自前の保管庫へ写すために呼ぶ。
+    読み取りだけで、notebook は変更しない。1 回の起動で全ソースを取る
+    （ソースごとに起動し直すと、その都度 Chrome の起動を待つことになるため）。
+    """
+    api = SourcesAPI(core)
+    sources = await api.list(args.notebook_id)
+    ok = 0
+    with open(args.out, "w", encoding="utf-8") as f:
+        for s in sources:
+            row = {"id": _source_field(s, "id"), "title": _source_field(s, "title"),
+                   "url": _source_field(s, "url"), "source_type": "", "content": "", "error": ""}
+            try:
+                full = await api.get_fulltext(args.notebook_id, row["id"])
+                row["content"] = full.content or ""
+                row["source_type"] = str(getattr(full, "source_type", "") or "")
+                row["url"] = row["url"] or (getattr(full, "url", "") or "")
+                ok += 1
+            except Exception as e:  # noqa: BLE001 — 1 件の失敗で全体を止めない
+                row["error"] = f"{type(e).__name__}: {e}"[:300]
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            print(f"  {'✓' if not row['error'] else '⚠'} {len(row['content']):>8,} 字  {row['title'][:60]}",
+                  file=sys.stderr)
+    print(f"--- {len(sources)} 件中 {ok} 件の本文を書き出しました: {args.out} ---")
+
+
 async def cmd_ask(core, args):
     question = args.question
     if question == "-":  # 長文は標準入力から受け取る
@@ -527,6 +558,10 @@ def main():
     p_at.add_argument("title", help="ソースのタイトル")
     p_at.add_argument("content", help="本文。'-' を渡すと標準入力から読む")
 
+    p_ex = sub.add_parser("export-sources")
+    p_ex.add_argument("notebook_id")
+    p_ex.add_argument("out", help="書き出し先（JSONL。1 行 1 ソース）")
+
     p_ask = sub.add_parser("ask")
     p_ask.add_argument("notebook_id")
     p_ask.add_argument("question", help="質問文。'-' を渡すと標準入力から読む")
@@ -548,6 +583,7 @@ def main():
         "delete-source": cmd_delete_source,
         "add-source": cmd_add_source,
         "add-text": cmd_add_text,
+        "export-sources": cmd_export_sources,
         "ask": cmd_ask,
         "deep-research": cmd_deep_research,
     }
