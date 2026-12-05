@@ -1,6 +1,6 @@
 ---
 name: check-fact-lim
-description: ファクトチェック付き品質レビュー（NotebookLM の特定ノートブックのソースのみを根拠にする）。第1引数に notebook_id、第2引数以降にテキストまたは Drive ファイル ID を受け取る。notebook_id が「rag:<番号>」のときは、VPS 上の自前のソース保管庫（scripts/rag.py）のソースを根拠にする（検証中）。
+description: ファクトチェック付き品質レビュー（NotebookLM の特定ノートブックのソースのみを根拠にする）。第1引数に notebook_id、第2引数以降にテキストまたは Drive ファイル ID を受け取る。notebook_id が「rag:<番号>」のときは、VPS 上の自前のソース保管庫（scripts/rag.py）のソースを根拠にする（予備。現在は運用で使っていない。z01 など通常の制作は NotebookLM の notebook_id を渡す）。
 tools: Read, Bash, WebFetch, WebSearch
 context: fork
 ---
@@ -18,7 +18,7 @@ context: fork
 | notebook_id の形 | 根拠の取り方 | 判定する主体 |
 |---|---|---|
 | `xxxxxxxx-xxxx-…`（NotebookLM の ID） | **NotebookLM**（既定）。`notebooklm_browser_bridge.py ask` に質問を送る | NotebookLM |
-| `rag:<番号>`（例: `rag:3`） | **自前のソース保管庫**（検証中・2026-12-04 追加）。`scripts/rag.py dump` でソースの全文を取り出す | Claude 自身 |
+| `rag:<番号>`（例: `rag:3`） | **自前のソース保管庫**（予備・2026-12-04 追加。2026-12-05 に「どの実行環境でも使わない」と決定。自分から選ばず、`rag:` が明示されたときだけ使う）。`scripts/rag.py dump` でソースの全文を取り出す | Claude 自身 |
 
 `rag:` のときは、以降の手順のうち「NotebookLM に送信」の部分だけを、末尾の「自前のソース保管庫を使う場合」の手順に読み替える。チェック項目・STEP の順序・スコアの基準・出力形式は同じ。
 
