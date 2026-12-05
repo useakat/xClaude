@@ -18,7 +18,7 @@ NotebookLM ブラウザ経由ブリッジ（この環境側）
   python3 scripts/notebooklm_browser_bridge.py deep-research <notebook_id> "クエリ"
   python3 scripts/notebooklm_browser_bridge.py list-sources <notebook_id> [--ids]
   python3 scripts/notebooklm_browser_bridge.py delete-source <notebook_id> <source_id>
-  python3 scripts/notebooklm_browser_bridge.py export-sources <notebook_id> <出力ファイル.jsonl>
+  python3 scripts/notebooklm_browser_bridge.py export-sources <notebook_id> <出力ファイル.jsonl> [--skip <IDファイル>]
 
 ソースの品質について:
   deep-research は既定で「Deep Research が生成した報告書」をソースに含めない。
@@ -33,7 +33,10 @@ NotebookLM ブラウザ経由ブリッジ（この環境側）
   Unix ソケット経由でその接続を共有する。複数のセッションが同時に使える
   （NotebookLM 自体は同時の依頼を受け付ける。Deep Research 2 本の同時実行を確認済み）。
   - 常駐プロセスは最初のコマンドが自動で起動し、誰も使わなくなって数分たつと自分で終了する
-  - 起動のときだけロックを取る（2 つ同時に起動しないため）
+  - ロックは常駐プロセスが動いている間ずっと持つ（起動したコマンドから引き継ぐ）。
+    常駐プロセスを使うコマンド同士はロックなしで同時に動く。旧方式のブリッジ
+    （他プロジェクトのコピーや NBLM_BRIDGE_DIRECT=1）は、常駐プロセスが終わるまで待つ
+  - Chrome だけが落ちたときは、常駐プロセスが気づいて終了し、次のコマンドが起動し直す
   - 起動時に前回の Chrome が残っていたら、検知して掃除し 1 回だけ再試行する
   - 環境変数 NBLM_BRIDGE_DIRECT=1 で、従来の「1 コマンド 1 接続・直列」に戻せる
   - 常駐プロセスのログ: /tmp/notebooklm_bridge_daemon.log
@@ -144,6 +147,16 @@ class SessionLock:
         except Exception:
             pass
         self.fh = None
+
+    def hand_over(self) -> None:
+        """ロックを保ったまま、自分の側だけ閉じる（起動した常駐プロセスが同じロックを持ち続ける）。
+
+        flock は「開いたファイル」に付く。子プロセスに引き継いだあとは、こちらで閉じても
+        子が閉じるまで解放されない。ここで LOCK_UN を呼ぶと子の分まで外れるので呼ばない。
+        """
+        if self.fh:
+            self.fh.close()
+            self.fh = None
 
 
 class BrowserBridge:
@@ -317,6 +330,10 @@ class BridgeDaemon:
                 pass    # 自分から終了したあと（イベントループは閉じている）
 
     def _deliver(self, res: dict) -> None:
+        if res.get("status") == -1 and "has been closed" in str(res.get("text", "")):
+            # Chrome だけが落ちた（Windows 側のプロセスは生きている）。このまま受け続けると
+            # 全部の依頼が失敗するので、終了して次のコマンドに起動し直させる
+            self.dead = "Chrome が閉じられました（次のコマンドで起動し直します）"
         fut = self.pending.pop(res.pop("id", None), None)
         if fut and not fut.done():
             fut.set_result(res)
@@ -457,12 +474,17 @@ class SocketBridge:
             if self._try_connect():      # 待っている間に、他のコマンドが起動していた
                 return
             log = open(DAEMON_LOG, "a", encoding="utf-8")
+            # ロックは常駐プロセスに引き継ぐ。動いている間、旧方式のブリッジ（他プロジェクトの
+            # コピーや NBLM_BRIDGE_DIRECT=1）は待つ。引き継がないと、旧方式が「前回の Chrome が
+            # 残っている」と判断して Chrome を強制終了し、常駐プロセスの接続が壊れる（2026-12-05 に発生）
             proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "_daemon"],
                                     stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                    start_new_session=True, cwd=str(ROOT))
+                                    start_new_session=True, cwd=str(ROOT),
+                                    pass_fds=[lock.fh.fileno()])
             deadline = time.time() + 420     # Chrome の起動＋残留 Chrome の掃除を含む
             while time.time() < deadline:
                 if self._try_connect():
+                    lock.hand_over()
                     return
                 if proc.poll() is not None:
                     tail = ""
@@ -687,11 +709,19 @@ async def cmd_export_sources(core, args):
     """
     api = SourcesAPI(core)
     sources = await api.list(args.notebook_id)
+    skip = set()
+    if args.skip:      # 取り込み済みのソース ID（1 行 1 件）。本文は取り出さず、一覧にだけ載せる
+        with open(args.skip, encoding="utf-8") as f:
+            skip = {ln.strip() for ln in f if ln.strip()}
     ok = 0
     with open(args.out, "w", encoding="utf-8") as f:
         for s in sources:
             row = {"id": _source_field(s, "id"), "title": _source_field(s, "title"),
                    "url": _source_field(s, "url"), "source_type": "", "content": "", "error": ""}
+            if row["id"] in skip:
+                row["skipped"] = True
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+                continue
             try:
                 full = await api.get_fulltext(args.notebook_id, row["id"])
                 row["content"] = full.content or ""
@@ -795,6 +825,8 @@ def main():
     p_ex = sub.add_parser("export-sources")
     p_ex.add_argument("notebook_id")
     p_ex.add_argument("out", help="書き出し先（JSONL。1 行 1 ソース）")
+    p_ex.add_argument("--skip", default="",
+                      help="本文を取り出さないソース ID を並べたファイル（取り込み済みの分を飛ばして速くする）")
 
     p_ask = sub.add_parser("ask")
     p_ask.add_argument("notebook_id")

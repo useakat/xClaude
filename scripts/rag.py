@@ -18,6 +18,10 @@
       → NotebookLM の notebook と同じソースを写す（rag:<番号> を表示）。まず自前で取得し、
         取れなかったものだけ NotebookLM が持っている本文で補う。同じ notebook をもう一度
         指定すると、増えたソースと前回失敗したソースだけを取り込む（--redo で全件取り直し）
+  python3 scripts/rag.py sync <id>
+      → 写し元の NotebookLM に増えたソースを取り込む（import-nblm の再実行と同じ。rag:<番号> で指定できる）。
+        追加がなければ一覧の確認だけで終わる。前回使えなかったソースは取り直さない。
+        NotebookLM に届かないときは終了コード 4
 
 <id> は「rag:3」でも「3」でもよい。
 段落番号は [ソース番号-段落番号]（例: [2-14]）。判定の根拠はこの番号で示す。
@@ -190,7 +194,30 @@ def extract_html(data: bytes, url: str) -> tuple[str, str]:
     return text, title
 
 
-def extract_pdf(path: str) -> tuple[str, str]:
+def _pdf_pdfium(path: str) -> tuple[str, str]:
+    import pypdfium2
+    doc = pypdfium2.PdfDocument(path)
+    try:
+        pages = []
+        for i in range(len(doc)):
+            page = doc[i]
+            tp = page.get_textpage()
+            t = (tp.get_text_range() or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+            tp.close()
+            page.close()
+            if t:
+                pages.append(f"（p.{i + 1}）\n{t}")
+        title = ""
+        try:
+            title = (doc.get_metadata_dict() or {}).get("Title", "") or ""
+        except Exception:
+            pass
+        return "\n\n".join(pages), title
+    finally:
+        doc.close()
+
+
+def _pdf_pypdf(path: str) -> tuple[str, str]:
     from pypdf import PdfReader
     reader = PdfReader(path)
     pages = []
@@ -204,6 +231,38 @@ def extract_pdf(path: str) -> tuple[str, str]:
     except Exception:
         pass
     return "\n\n".join(pages), title
+
+
+def extract_pdf(path: str) -> tuple[str, str]:
+    """PDF の本文とタイトルを返す。pypdfium2（Chrome と同じ PDF エンジン）で読み、使えなければ pypdf。
+
+    pypdf は日本語の文字の対応表の一部（UniJIS-UTF16-H など）に対応しておらず、JAXA の資料や
+    修士論文が文字化けした（2026-12-05）。pypdfium2 は同じ PDF を正しく読め、10 倍以上速い。
+    """
+    try:
+        import pypdfium2  # noqa: F401
+    except ImportError:
+        return _pdf_pypdf(path)
+    try:
+        text, title = _pdf_pdfium(path)
+    except Exception:  # noqa: BLE001 — 壊れた PDF などは、もう一方で試す
+        return _pdf_pypdf(path)
+    if len(text.strip()) < MIN_TEXT:      # ほとんど取れないときも、もう一方で試す
+        alt = _pdf_pypdf(path)
+        if len(alt[0]) > len(text):
+            return alt
+    return text, title
+
+
+def garbled_ratio(text: str) -> float:
+    """文字化けの度合い（0〜1）。日本語の PDF には、pypdf が文字の対応表を読めず、
+    ギリシャ文字・アルメニア文字・インド系の文字などが入り混じった列になるものがある
+    （例: 「ϛογϣϯ ֎ઢ」）。そういう文字が全体に占める割合を返す。"""
+    body = [c for c in text if not c.isspace()]
+    if len(body) < 200:
+        return 0.0
+    odd = sum(1 for c in body if (0x0370 <= ord(c) <= 0x1FFF) or (0xA000 <= ord(c) <= 0xABFF))
+    return odd / len(body)
 
 
 def _join_lines(block: str) -> str:
@@ -323,6 +382,9 @@ def store(con, nb, res: dict, title: str = "", replace=None, ext_id: str = "") -
         try:
             text, ptitle = extract_pdf(raw_path)
             res["title"] = res["title"] or ptitle
+            g = garbled_ratio(text)
+            if g > 0.10:
+                err = f"PDF の文字を読み取れませんでした（文字化けが {g:.0%}。日本語の PDF で起こります）"
         except Exception as e:  # noqa: BLE001
             err = f"PDF を読めませんでした（{type(e).__name__}: {e}）"[:300]
     paras = split_paragraphs(text, wrapped=res["kind"] == "pdf") if not err else []
@@ -388,6 +450,31 @@ def nblm_problem(url: str, raw: str, cleaned: str) -> str:
     return ""
 
 
+def _export_nblm(con, nblm: str, nb, redo: bool, retry_failed: bool = True) -> list[dict]:
+    """NotebookLM から、ソースの一覧と（まだ取り込んでいない分の）本文を取り出す。失敗したら BridgeFailed"""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, "sources.jsonl")
+        cmd = [sys.executable, BRIDGE, "export-sources", nblm, out]
+        if nb is not None and not redo:
+            # 取り込み済みの分は本文を取り出さない（追加がなければ一覧の確認だけで終わる）
+            done = [s["ext_id"] for s in con.execute(
+                "SELECT ext_id FROM sources WHERE notebook_id=? AND ext_id<>''"
+                + ("" if not retry_failed else " AND status='ok'"), (nb["id"],))]
+            skip = os.path.join(tmp, "skip.txt")
+            with open(skip, "w", encoding="utf-8") as f:
+                f.write("\n".join(done))
+            cmd += ["--skip", skip]
+        r = subprocess.run(cmd, stdout=subprocess.DEVNULL)
+        if r.returncode != 0 or not os.path.isfile(out):
+            raise BridgeFailed("NotebookLM から本文を取り出せませんでした（ブリッジのエラーを確認してください）")
+        with open(out, encoding="utf-8") as f:
+            return [json.loads(ln) for ln in f if ln.strip()]
+
+
+class BridgeFailed(Exception):
+    pass
+
+
 def cmd_import_nblm(args):
     """NotebookLM の notebook と同じソースを、自前の保管庫へ写す。
 
@@ -398,17 +485,38 @@ def cmd_import_nblm(args):
     con = connect()
     nblm = args.nblm_id.strip()
     nb = con.execute("SELECT * FROM notebooks WHERE nblm_id=?", (nblm,)).fetchone()
-    with tempfile.TemporaryDirectory() as tmp:
-        out = os.path.join(tmp, "sources.jsonl")
-        r = subprocess.run([sys.executable, BRIDGE, "export-sources", nblm, out], stdout=subprocess.DEVNULL)
-        if r.returncode != 0 or not os.path.isfile(out):
-            die("NotebookLM から本文を取り出せませんでした（ブリッジのエラーを確認してください）")
-        with open(out, encoding="utf-8") as f:
-            rows = [json.loads(ln) for ln in f if ln.strip()]
+    try:
+        _import_nblm(con, nblm, nb, args.title, args.redo)
+    except BridgeFailed as e:
+        die(str(e))
+
+
+def cmd_sync(args):
+    """写し元の NotebookLM に増えたソースを取り込む（check-fact-lim が判定の前に呼ぶ）。
+
+    増えた分だけを取り込む。前回使えなかったソースは取り直さない（判定のたびに時間がかかるため。
+    取り直すときは import-nblm をもう一度実行する）。
+    写し元のない保管庫（create で作ったもの）では何もしない。NotebookLM に届かないときは
+    終了コード 4 を返す（保管庫の中身はそのまま使える）。
+    """
+    con = connect()
+    nb = get_nb(con, args.notebook)
+    if not nb["nblm_id"]:
+        print(f"rag:{nb['id']} は NotebookLM の写しではありません（同期するものはありません）")
+        return
+    try:
+        _import_nblm(con, nb["nblm_id"], nb, "", False, retry_failed=False)
+    except BridgeFailed as e:
+        print(f"⚠ {e}。保管庫は前回の状態のままです", file=sys.stderr)
+        sys.exit(4)
+
+
+def _import_nblm(con, nblm: str, nb, title_arg: str, redo: bool, retry_failed: bool = True):
+    rows = _export_nblm(con, nblm, nb, redo, retry_failed)
     if not rows:
         die("この notebook にはソースがありません")
     if nb is None:
-        title = args.title.strip() or f"NotebookLM {nblm[:8]} の写し"
+        title = title_arg.strip() or f"NotebookLM {nblm[:8]} の写し"
         cur = con.execute("INSERT INTO notebooks (title, created_at, nblm_id) VALUES (?,?,?)", (title, now(), nblm))
         con.commit()
         nb = con.execute("SELECT * FROM notebooks WHERE id=?", (cur.lastrowid,)).fetchone()
@@ -416,7 +524,7 @@ def cmd_import_nblm(args):
     own = filled = failed = skipped = 0
     for row in rows:
         old = have.get(row["id"])
-        if old is not None and old["status"] == "ok" and not args.redo:
+        if row.get("skipped") or (old is not None and old["status"] == "ok" and not redo):
             skipped += 1
             continue
         raw = row.get("content") or ""
@@ -619,6 +727,9 @@ def main():
     p.add_argument("--title", default="", help="新しく作るノートブックのタイトル")
     p.add_argument("--redo", action="store_true", help="取り込み済みのソースも取り直す")
     p.set_defaults(fn=cmd_import_nblm)
+    p = sub.add_parser("sync", help="写し元の NotebookLM に増えたソースを取り込む")
+    p.add_argument("notebook")
+    p.set_defaults(fn=cmd_sync)
     args = ap.parse_args()
     args.fn(args)
 

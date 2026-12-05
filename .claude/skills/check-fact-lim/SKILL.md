@@ -275,10 +275,20 @@ python3 $(git rev-parse --show-toplevel)/scripts/rag.py import-nblm <NotebookLM 
 - 最後の行に `rag:<番号>` が出る。以降はこの番号を notebook_id として使う
 - ソースごとに、まず自前で取得し、取れなかったものだけ NotebookLM が持っている本文で補う
 - NotebookLM 側の中身が使えないソース（ロボット確認の画面・全文のない論文の紹介ページ・字幕のない動画）は、理由つきで「取り込み失敗」になる。**NotebookLM の一覧に載っていても、これらは NotebookLM でも根拠になっていない**
-- NotebookLM にソースを足したあとは、同じコマンドをもう一度実行する（増えた分と、前回失敗した分だけ取り込む）
+- NotebookLM にソースを足したあとの取り込みは、下の手順 0（`sync`）が判定の前に自動で行う。**ソースは NotebookLM に足す**（VPS にだけ足すと、NotebookLM に質問する工程や図解の生成では使われない）。NotebookLM でも取れない資料は、ブリッジの `add-text` で NotebookLM に入れる
+- 日本語の PDF は、自前では文字化けして読めないことがある。その場合は検出して NotebookLM の本文で補う
 - 写すときだけブリッジを使う（1 回・1〜2 分）
 
 ### 手順
+
+0. **写し元の NotebookLM に増えたソースを取り込む（最初に 1 回だけ）**：
+   ```bash
+   python3 $(git rev-parse --show-toplevel)/scripts/rag.py sync <rag:番号>
+   ```
+   - NotebookLM にソースを足したあと、写しを忘れていても、ここで取り込まれる（追加がなければ 1〜2 秒で終わる）
+   - NotebookLM の写しでない保管庫では、何もせずに終わる
+   - 終了コード 4（NotebookLM に届かない）のときは、**止めずに**前回までの保管庫で続ける。最終報告に「NotebookLM と同期できなかった（直近に足したソースは入っていない可能性がある）」と書く
+   - 前回使えなかったソースは、ここでは取り直さない。取り直すときは `rag.py import-nblm <NotebookLM の notebook_id>` を実行する
 
 1. **ソースの全文を取り出す（最初に 1 回だけ）**：
    ```bash
