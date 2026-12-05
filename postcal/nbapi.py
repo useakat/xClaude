@@ -10,7 +10,8 @@
 - できる操作は list / create / list-sources / add-source / ask / deep-research だけ
   （削除と文章の追加は不可。トークンが漏れたときにソースを消されたり汚染されたりしないため）。
 - Deep Research は数分かかるので「依頼 → 番号を返す → 後で結果を取りに来る」方式。
-  ブリッジは Windows の Chrome を 1 つしか使えないため、依頼は 1 件ずつ順に処理する。
+  ブリッジは Chrome との接続を共有して同時に使えるので（2026-12-05）、依頼は WORKERS 件まで
+  同時に処理する。
 
   POST /api/nb/jobs        {"command": "...", "args": [...], "stdin": "..."} → {"job_id": "..."}
   GET  /api/nb/jobs/{id}   → {"status": "queued|running|done|error", "returncode", "stdout", "stderr"}
@@ -39,7 +40,8 @@ MAX_TEXT = 60_000        # 質問文・クエリの上限（字）
 MAX_TITLE = 200
 MAX_URL = 2000
 SOURCE_URL_RE = re.compile(r"^https://[^\s\x00-\x1f]+$")   # 追加できるソースは https の URL だけ
-MAX_QUEUE = 5            # 待ち行列の上限（超えたら 429）
+MAX_QUEUE = 8            # 待ち行列の上限（実行中も含む。超えたら 429）
+WORKERS = 3              # 同時に処理する依頼の数
 JOB_TIMEOUT = 1800       # 秒。ブリッジ 1 回の上限（Deep Research の既定 900 秒＋順番待ち）
 JOB_TTL = 7200           # 秒。終わった依頼の結果を残す時間
 MAX_OUTPUT = 400_000     # 返す出力の上限（字）
@@ -144,7 +146,8 @@ def _worker():
 def _ensure_worker():
     global _worker_started
     if not _worker_started:
-        threading.Thread(target=_worker, daemon=True, name="nb-relay").start()
+        for i in range(WORKERS):
+            threading.Thread(target=_worker, daemon=True, name=f"nb-relay-{i}").start()
         _worker_started = True
 
 

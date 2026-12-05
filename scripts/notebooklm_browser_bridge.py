@@ -26,11 +26,17 @@ NotebookLM ブラウザ経由ブリッジ（この環境側）
   AI の出力を AI で検証する循環に陥る（2026-08-14 に SOHO のノートで発覚）。
   過去に混入したものは list-sources --ids で ID を調べ delete-source で除去する。
 
-多重起動・後始末:
-  Windows 側は単一の Chrome プロファイルを共有するため、同時に2つ動かすと
-  プロファイルロックで衝突する。ロックファイルで直列化し、先客がいれば待つ。
-  前回が異常終了して Chrome が残っていた場合は、起動失敗を検知して掃除し
-  1回だけ再試行する（OOM や SIGKILL では後始末が走らないため、次回に回復させる）。
+同時実行（2026-12-05）:
+  Windows 側は単一の Chrome プロファイルしか開けない。以前は 1 コマンドごとに Chrome を
+  起動・終了し、ロックで 1 件ずつ順に処理していた（先客がいれば待つ）。
+  いまは VPS 上の「常駐プロセス」が Chrome との接続を 1 本だけ保ち、各コマンドは
+  Unix ソケット経由でその接続を共有する。複数のセッションが同時に使える
+  （NotebookLM 自体は同時の依頼を受け付ける。Deep Research 2 本の同時実行を確認済み）。
+  - 常駐プロセスは最初のコマンドが自動で起動し、誰も使わなくなって数分たつと自分で終了する
+  - 起動のときだけロックを取る（2 つ同時に起動しないため）
+  - 起動時に前回の Chrome が残っていたら、検知して掃除し 1 回だけ再試行する
+  - 環境変数 NBLM_BRIDGE_DIRECT=1 で、従来の「1 コマンド 1 接続・直列」に戻せる
+  - 常駐プロセスのログ: /tmp/notebooklm_bridge_daemon.log
 """
 import argparse
 import asyncio
@@ -79,6 +85,14 @@ REMOTE_SERVER = r"%USERPROFILE%\nbrpc_server.py"
 # flock はプロセス消滅時に必ず解放されるので、OOM や SIGKILL でも残らない。
 LOCK_PATH = Path(os.environ.get("NBLM_BRIDGE_LOCK", "/tmp/notebooklm_bridge.lock"))
 LOCK_WAIT = float(os.environ.get("NBLM_BRIDGE_LOCK_WAIT", "1200"))
+
+# 常駐プロセス（Chrome との接続を複数のコマンドで共有する）
+SOCK_PATH = os.environ.get("NBLM_BRIDGE_SOCK", "/tmp/notebooklm_bridge.sock")
+DAEMON_LOG = os.environ.get("NBLM_BRIDGE_DAEMON_LOG", "/tmp/notebooklm_bridge_daemon.log")
+DAEMON_IDLE = float(os.environ.get("NBLM_BRIDGE_IDLE", "300"))        # 秒。誰も使わなくなってから終了するまで
+DAEMON_MAX_AGE = float(os.environ.get("NBLM_BRIDGE_MAX_AGE", "10800"))  # 秒。これを過ぎたら、空いた時点で終了する
+#   （ページを開いたときの認証情報を使い続けるので、動かしっぱなしにはしない）
+STREAM_LIMIT = 256 * 1024 * 1024   # 1 行（1 応答）の上限。チャットの応答は数 MB になる
 
 # 残留 Chrome がプロファイルを掴んでいるときの Playwright のエラー文言
 PROFILE_LOCK_SIGNS = ("Lock file can not be created", "SingletonLock", "ProcessSingleton")
@@ -268,6 +282,226 @@ class BrowserBridge:
             self.proc = None
 
 
+class BridgeDaemon:
+    """Chrome との接続を 1 本だけ保ち、Unix ソケットで受けた依頼を番号つきで流す常駐プロセス。
+
+    Windows 側（nbrpc_server.py）は番号（id）つきの依頼を同時に処理し、終わった順に返す。
+    ここでは応答を番号で依頼元に振り分ける。
+    """
+
+    def __init__(self):
+        self.bridge = BrowserBridge()
+        self.pending: dict[int, asyncio.Future] = {}
+        self.next_id = 0
+        self.clients = 0
+        self.last_active = time.time()
+        self.started = time.time()
+        self.dead = ""          # Chrome 側が切れたときの理由
+
+    def log(self, msg: str) -> None:
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}", file=sys.stderr, flush=True)
+
+    def _read_remote(self, loop) -> None:
+        """Windows 側の応答を読むスレッド。番号で依頼元に渡す"""
+        try:
+            for line in self.bridge.proc.stdout:
+                try:
+                    res = json.loads(line)
+                except ValueError:
+                    continue
+                loop.call_soon_threadsafe(self._deliver, res)
+        finally:
+            try:
+                loop.call_soon_threadsafe(self._remote_closed)
+            except RuntimeError:
+                pass    # 自分から終了したあと（イベントループは閉じている）
+
+    def _deliver(self, res: dict) -> None:
+        fut = self.pending.pop(res.pop("id", None), None)
+        if fut and not fut.done():
+            fut.set_result(res)
+
+    def _remote_closed(self) -> None:
+        self.dead = "Chrome 側との接続が切れました"
+        for fut in self.pending.values():
+            if not fut.done():
+                fut.set_result({"status": -1, "text": "BRIDGE_ERROR: " + self.dead})
+        self.pending.clear()
+
+    async def _client(self, reader, writer) -> None:
+        self.clients += 1
+        self.last_active = time.time()
+        b = self.bridge
+        try:
+            writer.write((json.dumps({"ready": True, "csrf": b.csrf, "sid": b.sid, "origin": b.origin}) + "\n").encode())
+            await writer.drain()
+            while True:
+                line = await reader.readline()
+                if not line:
+                    break
+                req = json.loads(line)
+                if self.dead:
+                    res = {"status": -1, "text": "BRIDGE_ERROR: " + self.dead}
+                else:
+                    self.next_id += 1
+                    rid = self.next_id
+                    fut = asyncio.get_running_loop().create_future()
+                    self.pending[rid] = fut
+                    b.proc.stdin.write(json.dumps({"id": rid, "url": req["url"], "body": req["body"]}) + "\n")
+                    b.proc.stdin.flush()
+                    res = await fut
+                writer.write((json.dumps(res, ensure_ascii=False) + "\n").encode())
+                await writer.drain()
+                self.last_active = time.time()
+        except (ConnectionError, ValueError, KeyError, OSError) as e:
+            self.log(f"接続を閉じます: {type(e).__name__}: {e}")
+        finally:
+            self.clients -= 1
+            self.last_active = time.time()
+            try:
+                writer.close()
+            except Exception:
+                pass
+
+    async def _serve(self) -> None:
+        loop = asyncio.get_running_loop()
+        import threading
+        threading.Thread(target=self._read_remote, args=(loop,), daemon=True).start()
+        if os.path.exists(SOCK_PATH):
+            os.unlink(SOCK_PATH)
+        old = os.umask(0o177)     # ソケットは自分だけが使える
+        try:
+            server = await asyncio.start_unix_server(self._client, path=SOCK_PATH, limit=STREAM_LIMIT)
+        finally:
+            os.umask(old)
+        self.log(f"受付開始: {SOCK_PATH}")
+        while True:
+            await asyncio.sleep(5)
+            if self.dead:
+                self.log(self.dead)
+                break
+            if self.clients:
+                continue
+            idle = time.time() - self.last_active
+            if idle > DAEMON_IDLE or time.time() - self.started > DAEMON_MAX_AGE:
+                break
+        # 受付を先に閉じる。閉じる瞬間に入ってきた依頼は、終わるまで待ってから終了する
+        server.close()
+        try:
+            os.unlink(SOCK_PATH)
+        except OSError:
+            pass
+        while self.clients and not self.dead:
+            await asyncio.sleep(2)
+        self.log("終了します")
+
+    def run(self) -> int:
+        def on_signal(signum, _frame):
+            self.log(f"シグナル {signum} を受信。Chrome 側を終了します")
+            self.bridge.close()
+            try:
+                os.unlink(SOCK_PATH)
+            except OSError:
+                pass
+            sys.exit(128 + signum)
+
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            signal.signal(sig, on_signal)
+        try:
+            self.bridge.start()
+            if not self.bridge.remote_pid:
+                self.log("警告: Windows 側が旧版です（同時処理に対応していません）")
+            asyncio.run(self._serve())
+            return 0
+        except BridgeError as e:
+            self.log(f"✗ {e}")
+            return 1
+        finally:
+            self.bridge.close()
+
+
+class SocketBridge:
+    """常駐プロセスにつなぐ側。BrowserBridge と同じ使い方（csrf / sid / origin / call / close）。"""
+
+    def __init__(self):
+        self.sock = None
+        self.rfile = None
+        self.csrf = self.sid = self.origin = ""
+        import threading
+        self._lock = threading.Lock()   # 1 本の接続では、依頼と応答を 1 組ずつやり取りする
+
+    def _try_connect(self) -> bool:
+        import socket
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            s.connect(SOCK_PATH)
+            rfile = s.makefile("r", encoding="utf-8", newline="\n")
+            line = rfile.readline()
+            info = json.loads(line) if line else {}
+            if not info.get("ready"):
+                raise ConnectionError("常駐プロセスが応答しません")
+        except (OSError, ValueError):
+            s.close()
+            return False
+        self.sock, self.rfile = s, rfile
+        self.csrf, self.sid, self.origin = info["csrf"], info["sid"], info["origin"]
+        return True
+
+    def start(self) -> None:
+        if self._try_connect():
+            return
+        # 常駐プロセスがいない。2 つ同時に起動しないよう、起動だけロックを取る
+        lock = SessionLock()
+        lock.acquire()
+        try:
+            if self._try_connect():      # 待っている間に、他のコマンドが起動していた
+                return
+            log = open(DAEMON_LOG, "a", encoding="utf-8")
+            proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "_daemon"],
+                                    stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                                    start_new_session=True, cwd=str(ROOT))
+            deadline = time.time() + 420     # Chrome の起動＋残留 Chrome の掃除を含む
+            while time.time() < deadline:
+                if self._try_connect():
+                    return
+                if proc.poll() is not None:
+                    tail = ""
+                    try:
+                        with open(DAEMON_LOG, encoding="utf-8", errors="replace") as f:
+                            tail = f.read()[-500:]
+                    except OSError:
+                        pass
+                    raise BridgeError(f"常駐プロセスを起動できませんでした: {tail.strip()}", detail=tail)
+                time.sleep(1.0)
+            raise BridgeError("常駐プロセスの起動がタイムアウトしました")
+        finally:
+            lock.release()
+
+    def call(self, url: str, body: str) -> dict:
+        if not self.sock:
+            raise BridgeError("ブリッジが起動していません")
+        with self._lock:
+            try:
+                self.sock.sendall((json.dumps({"url": url, "body": body}) + "\n").encode())
+                line = self.rfile.readline()
+            except OSError as e:
+                raise BridgeError(f"常駐プロセスとの通信に失敗しました: {e}") from e
+        if not line:
+            raise BridgeError("常駐プロセスが応答しません（終了した可能性があります。もう一度実行してください）")
+        res = json.loads(line)
+        if str(res.get("text", "")).startswith("BRIDGE_ERROR"):
+            raise BridgeError(res["text"])
+        return res
+
+    def close(self) -> None:
+        if self.sock:
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+            self.sock = None
+
+
 class _FakeResponse:
     """httpx.Response の最小互換（ChatAPI が直接 http_client を使うため）。"""
 
@@ -297,7 +531,7 @@ class BridgeCore:
 
     MAX_CACHE = 50
 
-    def __init__(self, bridge: BrowserBridge):
+    def __init__(self, bridge):
         self.bridge = bridge
         self.auth = AuthTokens(cookies={}, csrf_token=bridge.csrf, session_id=bridge.sid)
         self._reqid_counter = 100000
@@ -575,6 +809,9 @@ def main():
     p_dr.add_argument("--with-report", action="store_true",
                       help="Deep Research が生成した報告書もソースとして取り込む（既定では取り込まない）")
 
+    if sys.argv[1:2] == ["_daemon"]:      # 内部用: 常駐プロセスとして動く
+        sys.exit(BridgeDaemon().run())
+
     args = ap.parse_args()
     cmds = {
         "list": cmd_list,
@@ -588,21 +825,26 @@ def main():
         "deep-research": cmd_deep_research,
     }
 
-    bridge = BrowserBridge()
-    lock = SessionLock()
+    # 既定: 常駐プロセスの接続を共有する（同時に使える）。NBLM_BRIDGE_DIRECT=1 なら従来の直列
+    direct = os.environ.get("NBLM_BRIDGE_DIRECT") == "1"
+    bridge = BrowserBridge() if direct else SocketBridge()
+    lock = SessionLock() if direct else None
 
     def on_signal(signum, _frame):
         # timeout(1) の SIGTERM や Ctrl-C でも Windows 側を残さない
-        print(f"\n→ シグナル {signum} を受信。リモートを終了します…", file=sys.stderr)
+        # （常駐プロセスを使っているときは、自分の接続を閉じるだけ。Chrome は他のコマンドが使っている）
+        print(f"\n→ シグナル {signum} を受信。終了します…", file=sys.stderr)
         bridge.close()
-        lock.release()
+        if lock:
+            lock.release()
         sys.exit(128 + signum)
 
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(sig, on_signal)
 
     try:
-        lock.acquire()
+        if lock:
+            lock.acquire()
         bridge.start()
         core = BridgeCore(bridge)
         asyncio.run(cmds[args.command](core, args))
@@ -611,7 +853,8 @@ def main():
         sys.exit(1)
     finally:
         bridge.close()
-        lock.release()
+        if lock:
+            lock.release()
 
 
 if __name__ == "__main__":

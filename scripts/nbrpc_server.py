@@ -14,6 +14,9 @@ storage_state に出ない（デバイスバインド）問題を回避できる
     プロセス名での一括 kill と違い、並行実行中の他セッションを巻き込まない）
   以降 stdin:  {"url":"<full batchexecute url>","body":"<form-encoded body>"}
        stdout: {"status":200,"text":"<response text>"}
+  依頼に "id" を付けると、応答にも同じ "id" を付けて返す。id つきの依頼は前の依頼の完了を
+  待たずに同時に処理する（応答は終わった順）。VPS 側の常駐プロセスが、複数のセッションの依頼を
+  1 つの Chrome にまとめて流すために使う。id なしの依頼は従来どおり 1 件ずつ順に処理する。
   {"cmd":"quit"} で終了
 
 使い方（この環境から）:
@@ -25,8 +28,8 @@ storage_state に出ない（デバイスバインド）問題を回避できる
   sha256sum scripts/nbrpc_server.py
   ssh Administrator@<host> "powershell -NoProfile -Command \\"(Get-FileHash (\\$env:USERPROFILE + '\\nbrpc_server.py') -Algorithm SHA256).Hash.ToLower()\\""
 """
-from playwright.sync_api import sync_playwright
-import os, sys, json, re
+from playwright.async_api import async_playwright
+import asyncio, os, sys, json, re, threading
 
 # Windows のコンソール既定が cp932 のため、標準入出力を UTF-8 に固定する
 # （応答 JSON に日本語やダッシュ等が含まれると UnicodeEncodeError になる）
@@ -109,51 +112,80 @@ def emit(obj):
     sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
     sys.stdout.flush()
 
-with sync_playwright() as p:
-    ctx = p.chromium.launch_persistent_context(
-        prof,
-        headless=True,
-        channel="chrome",
-        args=["--disable-blink-features=AutomationControlled"],
-        ignore_default_args=["--enable-automation"],
-    )
-    page = ctx.pages[0] if ctx.pages else ctx.new_page()
-    try:
-        page.goto(ORIGIN + "/", wait_until="domcontentloaded", timeout=60000)
-        page.wait_for_timeout(4000)
-    except Exception as e:
-        emit({"ready": False, "error": "goto failed: " + str(e)[:200]})
-        ctx.close(); sys.exit(1)
-
-    final = page.url
-    if "accounts.google.com" in final or "ServiceLogin" in final:
-        emit({"ready": False, "error": "signin redirect: " + final[:120]})
-        ctx.close(); sys.exit(1)
-
-    html = page.content()
-    m_csrf = re.search(r'"SNlM0e"\s*:\s*"([^"]+)"', html)
-    m_sid = re.search(r'"FdrFJe"\s*:\s*"([^"]+)"', html)
-    if not (m_csrf and m_sid):
-        emit({"ready": False, "error": "tokens not found in page"})
-        ctx.close(); sys.exit(1)
-
-    emit({"ready": True, "csrf": m_csrf.group(1), "sid": m_sid.group(1),
-          "origin": ORIGIN, "pid": os.getpid()})
-
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
+async def main():
+    async with async_playwright() as p:
+        ctx = await p.chromium.launch_persistent_context(
+            prof,
+            headless=True,
+            channel="chrome",
+            args=["--disable-blink-features=AutomationControlled"],
+            ignore_default_args=["--enable-automation"],
+        )
+        page = ctx.pages[0] if ctx.pages else await ctx.new_page()
         try:
-            req = json.loads(line)
+            await page.goto(ORIGIN + "/", wait_until="domcontentloaded", timeout=60000)
+            await page.wait_for_timeout(4000)
         except Exception as e:
-            emit({"status": -1, "text": "BAD_JSON: " + str(e)}); continue
-        if req.get("cmd") == "quit":
-            break
-        try:
-            res = page.evaluate(FETCH_JS, [req["url"], req["body"]])
+            emit({"ready": False, "error": "goto failed: " + str(e)[:200]})
+            await ctx.close(); sys.exit(1)
+
+        final = page.url
+        if "accounts.google.com" in final or "ServiceLogin" in final:
+            emit({"ready": False, "error": "signin redirect: " + final[:120]})
+            await ctx.close(); sys.exit(1)
+
+        html = await page.content()
+        m_csrf = re.search(r'"SNlM0e"\s*:\s*"([^"]+)"', html)
+        m_sid = re.search(r'"FdrFJe"\s*:\s*"([^"]+)"', html)
+        if not (m_csrf and m_sid):
+            emit({"ready": False, "error": "tokens not found in page"})
+            await ctx.close(); sys.exit(1)
+
+        emit({"ready": True, "csrf": m_csrf.group(1), "sid": m_sid.group(1),
+              "origin": ORIGIN, "pid": os.getpid(), "concurrent": True})
+
+        # stdin は別スレッドで読む（Windows の asyncio はコンソールの stdin を待てないため）
+        loop = asyncio.get_running_loop()
+        lines = asyncio.Queue()
+
+        def reader():
+            for line in sys.stdin:
+                loop.call_soon_threadsafe(lines.put_nowait, line)
+            loop.call_soon_threadsafe(lines.put_nowait, None)   # 接続が切れた
+
+        threading.Thread(target=reader, daemon=True).start()
+
+        async def handle(req):
+            try:
+                res = await page.evaluate(FETCH_JS, [req["url"], req["body"]])
+            except Exception as e:
+                res = {"status": -1, "text": "EVAL_ERROR: " + str(e)[:300]}
+            if "id" in req:
+                res["id"] = req["id"]
             emit(res)
-        except Exception as e:
-            emit({"status": -1, "text": "EVAL_ERROR: " + str(e)[:300]})
 
-    ctx.close()
+        running = set()
+        while True:
+            line = await lines.get()
+            if line is None:
+                break
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                req = json.loads(line)
+            except Exception as e:
+                emit({"status": -1, "text": "BAD_JSON: " + str(e)}); continue
+            if req.get("cmd") == "quit":
+                break
+            if "id" in req:      # 同時処理（応答は id で対応づける）
+                t = asyncio.create_task(handle(req))
+                running.add(t)
+                t.add_done_callback(running.discard)
+            else:                # 従来の呼び出し: 1 件ずつ順に
+                await handle(req)
+
+        await ctx.close()
+
+
+asyncio.run(main())
