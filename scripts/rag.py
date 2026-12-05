@@ -14,6 +14,11 @@
   python3 scripts/rag.py list-sources <id>                    → ソース一覧（失敗したものも出す）
   python3 scripts/rag.py dump <id> [--source N] [--force]     → 全ソースの本文を段落番号つきで出力
   python3 scripts/rag.py delete-source <id> <ソース番号>
+  python3 scripts/rag.py search <id> "<語 語 …>" ["<語 …>" …] [--limit N] [--source N]
+      → 語を含む段落を探す（全文を読むには大きすぎるノートブック用）。問い合わせを複数並べられる。
+        含む語の種類が多い段落から返す。日本語のソースは日本語、英語のソースは英語の語でしか当たらない
+  python3 scripts/rag.py show <id> <ソース番号-段落番号> [--context N]
+      → 段落を番号で指定して、前後と合わせて読む（例: 7-12、7-12..15）
   python3 scripts/rag.py import-nblm <NotebookLM の notebook_id> [--title T]
       → NotebookLM の notebook と同じソースを写す（rag:<番号> を表示）。まず自前で取得し、
         取れなかったものだけ NotebookLM が持っている本文で補う。同じ notebook をもう一度
@@ -113,6 +118,19 @@ def connect():
     for table, col, decl in EXTRA_COLUMNS:
         if col not in [r["name"] for r in con.execute(f"PRAGMA table_info({table})")]:
             con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+    # 全文検索の索引（3 文字単位。日本語も英語も部分一致で引ける）。段落の追加・削除に自動で追従する
+    fresh = not con.execute("SELECT 1 FROM sqlite_master WHERE name='para_fts'").fetchone()
+    con.executescript("""
+CREATE VIRTUAL TABLE IF NOT EXISTS para_fts USING fts5(text, content='paragraphs', content_rowid='rowid', tokenize='trigram');
+CREATE TRIGGER IF NOT EXISTS paragraphs_ai AFTER INSERT ON paragraphs BEGIN
+  INSERT INTO para_fts(rowid, text) VALUES (new.rowid, new.text);
+END;
+CREATE TRIGGER IF NOT EXISTS paragraphs_ad AFTER DELETE ON paragraphs BEGIN
+  INSERT INTO para_fts(para_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
+END;
+""")
+    if fresh:
+        con.execute("INSERT INTO para_fts(para_fts) VALUES ('rebuild')")
     con.commit()
     return con
 
@@ -675,6 +693,85 @@ def cmd_dump(args):
             print(f"[{s['seq']}-{p['seq']}] {p['text']}")
 
 
+# ---------------- 検索（全文を読むには大きすぎるノートブック用） ----------------
+
+SEARCH_LIMIT = 5      # 1 つの問い合わせで返す段落の数（既定）
+
+
+def _terms(query: str) -> list[str]:
+    """問い合わせを語に分ける。空白区切り。"…" で囲むと、空白を含む語句を 1 語として扱う"""
+    out = [a or b for a, b in re.findall(r'"([^"]+)"|(\S+)', query)]
+    return [t.strip() for t in out if t.strip()]
+
+
+def search_one(con, nb_id: int, query: str, limit: int, source: int = 0) -> list[dict]:
+    """語のどれかを含む段落を探し、含む語の種類が多い順（同数なら索引の関連度順）に返す。
+
+    索引は 3 文字単位なので、3 文字未満の語（「72」など）は索引では引けない。そういう語は、
+    他の語で拾った候補の中で数えるだけにする。
+    """
+    terms = _terms(query)
+    long_terms = [t for t in terms if len(t) >= 3]
+    if not long_terms:
+        return []
+    match = " OR ".join('"' + t.replace('"', '""') + '"' for t in long_terms)
+    sql = ("SELECT s.seq AS sseq, p.seq AS pseq, p.text AS text, bm25(para_fts) AS rank "
+           "FROM para_fts JOIN paragraphs p ON p.rowid = para_fts.rowid "
+           "JOIN sources s ON s.id = p.source_id "
+           "WHERE para_fts MATCH ? AND s.notebook_id = ? AND s.status = 'ok'")
+    params: list = [match, nb_id]
+    if source:
+        sql += " AND s.seq = ?"
+        params.append(source)
+    rows = con.execute(sql + " ORDER BY rank LIMIT ?", params + [max(limit * 20, 100)]).fetchall()
+    hits = []
+    for r in rows:
+        low = r["text"].lower()
+        n = sum(1 for t in terms if t.lower() in low)
+        hits.append({"sseq": r["sseq"], "pseq": r["pseq"], "text": r["text"], "n": n, "rank": r["rank"]})
+    hits.sort(key=lambda h: (-h["n"], h["rank"]))
+    return hits[:limit]
+
+
+def cmd_search(args):
+    con = connect()
+    nb = get_nb(con, args.notebook)
+    shown: set[tuple[int, int]] = set()
+    for q in args.query:
+        terms = _terms(q)
+        hits = search_one(con, nb["id"], q, args.limit, args.source)
+        print(f"## 検索: {q}   → {len(hits)} 件" + ("" if hits else "（該当なし。語を変えるか、英語・原語でも試す）"))
+        for h in hits:
+            key = (h["sseq"], h["pseq"])
+            tag = f"[{h['sseq']}-{h['pseq']}]"
+            if key in shown:
+                print(f"{tag} （上で表示済み）")
+                continue
+            shown.add(key)
+            print(f"{tag}（{h['n']}/{len(terms)} 語）{h['text']}")
+        print()
+
+
+def cmd_show(args):
+    """段落を番号で指定して読む（前後の段落も合わせて）。検索で見つけた箇所の文脈を確かめるのに使う"""
+    con = connect()
+    nb = get_nb(con, args.notebook)
+    for ref in args.refs:
+        m = re.fullmatch(r"\[?(\d+)-(\d+)(?:\.\.(\d+))?\]?", ref.strip())
+        if not m:
+            die(f"段落の指定が不正です: {ref}（例: 7-12 または 7-12..15）")
+        sseq, a = int(m.group(1)), int(m.group(2))
+        b = int(m.group(3) or a)
+        s = con.execute("SELECT * FROM sources WHERE notebook_id=? AND seq=?", (nb["id"], sseq)).fetchone()
+        if not s:
+            die(f"ソース {sseq} が見つかりません")
+        print(f"=== ソース {sseq}：{s['title']}  {s['origin']}")
+        for p in con.execute("SELECT seq, text FROM paragraphs WHERE source_id=? AND seq BETWEEN ? AND ? ORDER BY seq",
+                             (s["id"], a - args.context, b + args.context)):
+            print(f"[{sseq}-{p['seq']}] {p['text']}")
+        print()
+
+
 def cmd_delete_source(args):
     con = connect()
     nb = get_nb(con, args.notebook)
@@ -718,6 +815,17 @@ def main():
     p.add_argument("--source", type=int, default=0, help="このソース番号だけ出す")
     p.add_argument("--force", action="store_true", help="上限を超えていても出す")
     p.set_defaults(fn=cmd_dump)
+    p = sub.add_parser("search", help="語を含む段落を探す（全文を読むには大きすぎるノートブック用）")
+    p.add_argument("notebook")
+    p.add_argument("query", nargs="+", help='問い合わせ（複数可）。1 つの問い合わせは空白区切りの語。語句は "…" で囲む')
+    p.add_argument("--limit", type=int, default=SEARCH_LIMIT, help="問い合わせ 1 つあたりの段落数")
+    p.add_argument("--source", type=int, default=0, help="このソース番号の中だけ探す")
+    p.set_defaults(fn=cmd_search)
+    p = sub.add_parser("show", help="段落を番号で指定して、前後と合わせて読む")
+    p.add_argument("notebook")
+    p.add_argument("refs", nargs="+", help="例: 7-12（ソース 7 の段落 12）、7-12..15（12〜15）")
+    p.add_argument("--context", type=int, default=2, help="前後に足す段落の数")
+    p.set_defaults(fn=cmd_show)
     p = sub.add_parser("delete-source", help="ソースを 1 件削除")
     p.add_argument("notebook")
     p.add_argument("source", type=int)
