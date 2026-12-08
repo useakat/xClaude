@@ -3,6 +3,8 @@
 {% block body %}
 <h1>{{ '予約 #' ~ post.id if post.id else '新規予約' }}</h1>
 
+{% if msg %}<div class="flash warn">{{ msg }}</div>{% endif %}
+
 {% if errors %}
 <div class="errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
 {% endif %}
@@ -117,8 +119,24 @@
 </form>
 
 {% if post.id and not locked %}
-<form method="post" action="/posts/{{ post.id }}/delete" class="danger" onsubmit="return confirm('この予約を削除しますか？')">
+{# ネタシート由来（noteNeta[n] / newsTopics[n]）の予約は、削除の前に「ネタをボツにするか」を聞く。
+   それ以外（リライト・販促・手入力）は今までどおりの確認だけ #}
+{% set neta_ref = post.neta_id if (post.neta_id.startswith('noteNeta[') or post.neta_id.startswith('newsTopics[')) else '' %}
+<form method="post" action="/posts/{{ post.id }}/delete" class="danger" id="delete-form"
+      {% if not neta_ref %}onsubmit="return confirm('この予約を削除しますか？')"{% endif %}>
+  <input type="hidden" name="scrap_neta" value="0">
   <button type="submit" class="btn danger">この予約を削除</button>
 </form>
+{% if neta_ref %}
+<dialog id="scrap-dialog">
+  <p><strong>このネタ（{{ neta_ref }}）をボツにしますか？</strong></p>
+  <p class="muted">ボツにすると、ネタシートのステータスが「ボツ」になり、短文のネタに選ばれなくなります。使用済みのネタは変えません。</p>
+  <div class="actions">
+    <button type="button" class="btn danger" data-scrap="1">ボツにして削除</button>
+    <button type="button" class="btn" data-scrap="0">ボツにせず削除</button>
+    <button type="button" class="btn" data-cancel>キャンセル</button>
+  </div>
+</dialog>
+{% endif %}
 {% endif %}
 {% endblock %}

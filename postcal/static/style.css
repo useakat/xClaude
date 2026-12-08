@@ -85,3 +85,7 @@ form.postform textarea.memo-body { font-family: ui-monospace, "SFMono-Regular", 
 .memo-preview { border:1px solid var(--line); border-radius: 6px; padding: 4px 14px; overflow-wrap: anywhere; }
 .memo-preview h1, .memo-preview h2, .memo-preview h3 { font-size: 1.05rem; margin: 12px 0 4px; }
 .memo-preview blockquote { margin: 8px 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); }
+.flash.warn { background: var(--failed); }
+dialog#scrap-dialog { background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:16px 20px; max-width:420px; width:calc(100% - 32px); }
+dialog#scrap-dialog::backdrop { background:rgba(0,0,0,.4); }
+dialog#scrap-dialog .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }

@@ -169,7 +169,8 @@ async def edit_form(request: Request):
     now = datetime.now(db.JST)
     decorate(p, now.date(), now.hour)
     ctx = ctx_common(request)
-    ctx.update({"post": p, "errors": [], "memo": _memo_of(p)})
+    ctx.update({"post": p, "errors": [], "memo": _memo_of(p),
+                "msg": request.query_params.get("msg", "")})
     return templates.TemplateResponse(request, "form.html", ctx)
 
 
@@ -381,21 +382,82 @@ async def update_post(request: Request):
     return RedirectResponse(f"/?month={data['post_date'][:7]}&msg={msg}", status_code=303)
 
 
+NETA_SHEET_RE = re.compile(r"^(?:noteNeta|newsTopics)\[\d+\]$")   # ネタシートの行を指す neta_id（ボツにできるもの）
+NETA_STATUS_SCRIPT = os.path.join(os.path.dirname(HERE), "scripts", "neta_sheet_status.py")
+NETA_STATUS_TIMEOUT = 60   # 秒
+
+
+def _scrap_neta(neta_id: str):
+    """ネタシートのステータスを「ボツ」にする（scripts/neta_sheet_status.py）。戻り値は (成功か, 画面に出す文)。
+
+    使用済みのネタは書き換えない（note・長文に使った記録を残す）。その場合も成功として扱う。
+    """
+    env = dict(os.environ)
+    env.setdefault("HOME", "/root")
+    try:
+        r = subprocess.run(["/usr/bin/python3", NETA_STATUS_SCRIPT, "scrap", neta_id],
+                           capture_output=True, text=True, timeout=NETA_STATUS_TIMEOUT,
+                           cwd=os.path.dirname(NETA_STATUS_SCRIPT), env=env)
+    except subprocess.TimeoutExpired:
+        return False, "シートの更新が時間内に終わりませんでした"
+    except OSError as e:
+        return False, f"シートの更新を実行できませんでした（{e}）"
+    try:
+        res = json.loads((r.stdout or "").strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return False, ((r.stderr or "").strip()[-200:] or f"終了コード {r.returncode}")
+    result = res.get("result")
+    if result == "scrapped":
+        return True, f"{neta_id} をボツにしました"
+    if result == "already":
+        return True, f"{neta_id} はすでにボツです"
+    if result == "kept_used":
+        return True, f"{neta_id} は使用済みのため、ステータスは変えていません"
+    if result == "kept_other":
+        return True, f"{neta_id} のステータスは「{res.get('before', '')}」のため、変えていません"
+    if result == "not_found":
+        return False, f"{neta_id} の行がシートに見つかりません"
+    return False, str(res.get("error") or result)[:200]
+
+
 async def delete_post(request: Request):
     post_id = int(request.path_params["post_id"])
+    form = await request.form()
+    want_scrap = form.get("scrap_neta") == "1"
     con = db.connect()
     try:
         p = db.get(con, post_id)
-        if not p:
+    finally:
+        con.close()
+    if not p:
+        return PlainTextResponse("not found", status_code=404)
+    if p["status"] in ("posting", "posted"):
+        return PlainTextResponse("投稿済み・処理中の予約は削除できません", status_code=409)
+
+    # 「ボツにして削除」: 先にシートを更新する。失敗したら削除しない（削除だけ済んでネタが残ると、
+    # 気づかないまま同じネタがまた短文に選ばれるため）
+    note = ""
+    if want_scrap and NETA_SHEET_RE.match(p.get("neta_id") or ""):
+        ok, text = await run_in_threadpool(_scrap_neta, p["neta_id"])
+        if not ok:
+            msg = f"ボツにできませんでした（{text}）。削除はしていません。もう一度試すか、ボツにせず削除してください"
+            return RedirectResponse(f"/posts/{post_id}?msg={quote(msg)}", status_code=303)
+        note = "。" + text
+
+    con = db.connect()
+    try:
+        cur = db.get(con, post_id)          # シート更新の間に投稿が始まっていないかを見直す
+        if not cur:
             return PlainTextResponse("not found", status_code=404)
-        if p["status"] in ("posting", "posted"):
+        if cur["status"] in ("posting", "posted"):
             return PlainTextResponse("投稿済み・処理中の予約は削除できません", status_code=409)
         db.delete(con, post_id)
     finally:
         con.close()
     for m in p["media"]:
         _remove_media_file(m["name"])
-    return RedirectResponse(f"/?month={p['post_date'][:7]}&msg=削除しました（#{post_id}）", status_code=303)
+    msg = f"削除しました（#{post_id}）{note}"
+    return RedirectResponse(f"/?month={p['post_date'][:7]}&msg={quote(msg)}", status_code=303)
 
 
 # ---------------- 今すぐ投稿（下書きの「今すぐ投稿」ボタン） ----------------

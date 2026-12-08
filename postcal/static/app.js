@@ -60,3 +60,33 @@ if (fileInput) {
     if (msgs.length) { alert(msgs.join("\n")); fileInput.value = ""; }
   });
 }
+
+// 予約の削除: ネタシート由来の予約は、ネタをボツにするかをダイアログで聞いてから送信する
+(function () {
+  var form = document.getElementById("delete-form");
+  var dlg = document.getElementById("scrap-dialog");
+  if (!form || !dlg) return;
+  if (typeof dlg.showModal !== "function") {      // <dialog> の無い古いブラウザは confirm 2 回で代用
+    form.addEventListener("submit", function (e) {
+      if (!confirm("この予約を削除しますか？")) { e.preventDefault(); return; }
+      form.elements["scrap_neta"].value = confirm("このネタをボツにしますか？（キャンセル＝ボツにせず削除）") ? "1" : "0";
+    });
+    return;
+  }
+  var chosen = false;
+  form.addEventListener("submit", function (e) {
+    if (chosen) return;
+    e.preventDefault();
+    dlg.showModal();
+  });
+  dlg.querySelectorAll("button[data-scrap]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      form.elements["scrap_neta"].value = b.dataset.scrap;
+      chosen = true;
+      dlg.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
+      b.textContent = b.dataset.scrap === "1" ? "ボツにして削除中…" : "削除中…";
+      form.submit();
+    });
+  });
+  dlg.querySelector("button[data-cancel]").addEventListener("click", function () { dlg.close(); });
+})();
