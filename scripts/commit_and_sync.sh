@@ -62,8 +62,13 @@ echo "💾 コミット: $COMMIT_MSG"
 echo "   含まれるファイル:"
 git diff --cached --name-only | sed 's/^/     /'
 
-git commit -m "$COMMIT_MSG
+# 帰属表示は、メッセージに無いときだけ付ける（呼び出し側が付けていると 2 行になるため。2026-12-10）
+if printf '%s' "$COMMIT_MSG" | grep -qi '^Co-Authored-By:'; then
+  git commit -m "$COMMIT_MSG"
+else
+  git commit -m "$COMMIT_MSG
 
 Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
+fi
 
 echo "✓ コミット完了（push は GitHub MCP で行う）"
