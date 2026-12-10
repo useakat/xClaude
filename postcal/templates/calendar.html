@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ year }}年{{ month }}月 — postcal{% endblock %}
 {% block body %}
-{% if msg %}<div class="flash">{{ msg }}{% if msg_session %} <a href="{{ msg_session }}" target="_blank" rel="noopener noreferrer">セッションを開く</a>{% endif %}</div>{% endif %}
+{% if msg %}<div class="flash">{{ msg }}{% if msg_session %} <a class="btn small flash-link" href="{{ msg_session }}" target="_blank" rel="noopener noreferrer">セッションを開く ↗</a>{% endif %}</div>{% endif %}
 
 <div class="month-nav">
   <a href="/?month={{ prev_month }}">‹ 前月</a>
@@ -40,6 +40,17 @@
   {% endif %}
   {% endfor %}
 </div>
+{% if routine_sessions %}
+<details class="routine-sessions">
+  <summary>最近起動したセッション（{{ routine_sessions|length }} 件）</summary>
+  <ul>
+    {% for s in routine_sessions %}
+    <li><span class="muted">{{ s.at }}</span> {{ s.label }}{% if s.text %} — {{ s.text }}{% endif %}
+      <a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">開く ↗</a></li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}
 
 <div class="legend">
   <span class="chip draft">下書き（未予約）</span>

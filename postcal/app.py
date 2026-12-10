@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -119,7 +120,8 @@ async def calendar_view(request: Request):
                 "today": today, "prev_month": prev_m, "next_month": next_m,
                 "msg": request.query_params.get("msg", ""), "routines": kinds.ROUTINES,
                 "routine_inputs": kinds.ROUTINE_INPUTS, "routine_input_max": kinds.ROUTINE_INPUT_MAX,
-                "msg_session": session_url})
+                "msg_session": session_url,
+                "routine_sessions": list(reversed(_routine_sessions()))[:ROUTINE_SESSIONS_SHOW]})
     return templates.TemplateResponse(request, "calendar.html", ctx)
 
 
@@ -556,7 +558,43 @@ ROUTINE_FIRE_BASE = os.environ.get("POSTCAL_ROUTINE_FIRE_BASE", "https://api.ant
 ROUTINE_TOKENS_PATH = os.environ.get("POSTCAL_ROUTINE_TOKENS") or os.path.join(db.DATA_DIR, "routine_tokens.json")
 ROUTINE_COOLDOWN = 120   # 秒。同じ routine の連打（二重起動）を防ぐ
 SESSION_URL_RE = re.compile(r"^https://claude\.ai/code/session_[A-Za-z0-9_-]+$")
+SESSION_ID_RE = re.compile(r"^(?:cse_|session_)([A-Za-z0-9]{8,64})$")
+ROUTINE_SESSIONS_PATH = os.path.join(db.DATA_DIR, "routine_sessions.json")   # 最近起動したセッション（git 管理外）
+ROUTINE_SESSIONS_KEEP = 30    # 控える件数
+ROUTINE_SESSIONS_SHOW = 5     # カレンダーに出す件数
 _routine_last_fired = {}   # キー -> 最後に起動した時刻（time.monotonic）
+
+
+def _session_url(body: dict) -> str:
+    """起動 API の応答から、セッションの URL を取り出す。
+
+    URL が無い・形が違うときは、セッションの ID から組み立てる（cse_XXXX / session_XXXX → /code/session_XXXX）。
+    2026-12-10、本番の応答で URL が取れず、リンクが出なかったため。
+    """
+    url = body.get("claude_code_session_url") or ""
+    if isinstance(url, str) and SESSION_URL_RE.match(url):
+        return url
+    m = SESSION_ID_RE.match(str(body.get("claude_code_session_id") or ""))
+    return f"https://claude.ai/code/session_{m.group(1)}" if m else ""
+
+
+def _routine_sessions() -> list:
+    try:
+        with open(ROUTINE_SESSIONS_PATH, encoding="utf-8") as f:
+            rows = json.load(f)
+    except (OSError, ValueError):
+        return []
+    return [r for r in rows if isinstance(r, dict) and SESSION_URL_RE.match(str(r.get("url") or ""))]
+
+
+def _remember_session(key: str, label: str, text: str, url: str):
+    rows = _routine_sessions()
+    rows.append({"at": datetime.now(db.JST).strftime("%Y-%m-%d %H:%M"), "key": key, "label": label,
+                 "text": " ".join(text.split())[:60], "url": url})
+    tmp = ROUTINE_SESSIONS_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(rows[-ROUTINE_SESSIONS_KEEP:], f, ensure_ascii=False, indent=1)
+    os.replace(tmp, ROUTINE_SESSIONS_PATH)
 
 
 def _fire_routine(key: str, text: str = ""):
@@ -591,9 +629,19 @@ def _fire_routine(key: str, text: str = ""):
     except (urllib.error.URLError, OSError, ValueError) as e:
         return f"{label}: 起動に失敗しました（{str(e)[:120]}）", ""
     _routine_last_fired[key] = time.monotonic()
-    url = body.get("claude_code_session_url") or ""
-    if not SESSION_URL_RE.match(url):
-        url = ""
+    url = _session_url(body)
+    # 応答の形が変わったときに原因を追えるよう、項目名と URL の形だけを残す（ID の中身は伏せる）
+    shape = re.sub(r"[A-Za-z0-9]{6,}", "…", str(body.get("claude_code_session_url") or "(なし)"))
+    print(f"[routine] fire {key}: keys={sorted(body.keys())} url_shape={shape} link={'ok' if url else 'none'}",
+          file=sys.stderr, flush=True)
+    if url:
+        try:
+            _remember_session(key, label, text, url)
+        except OSError as e:
+            print(f"[routine] セッションの記録に失敗: {e}", file=sys.stderr, flush=True)
+    else:
+        return (f"{label}: 起動しましたが、セッションのリンクを取得できませんでした。"
+                "claude.ai/code の一覧から開いてください"), ""
     done = kinds.ROUTINE_DONE.get(key) or "routine を起動しました。原稿ができると下書きが入ります（10〜15 分ほど。「更新」ですぐ反映）"
     return f"{label}: {done}", url
 
