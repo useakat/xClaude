@@ -30,7 +30,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
 
-from . import db, kinds, nbapi
+from . import db, kinds, nbapi, relayapi
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
@@ -118,6 +118,7 @@ async def calendar_view(request: Request):
     ctx.update({"year": y, "month": m, "weeks": weeks, "by_date": by_date, "rows": rows,
                 "today": today, "prev_month": prev_m, "next_month": next_m,
                 "msg": request.query_params.get("msg", ""), "routines": kinds.ROUTINES,
+                "routine_inputs": kinds.ROUTINE_INPUTS, "routine_input_max": kinds.ROUTINE_INPUT_MAX,
                 "msg_session": session_url})
     return templates.TemplateResponse(request, "calendar.html", ctx)
 
@@ -558,10 +559,11 @@ SESSION_URL_RE = re.compile(r"^https://claude\.ai/code/session_[A-Za-z0-9_-]+$")
 _routine_last_fired = {}   # キー -> 最後に起動した時刻（time.monotonic）
 
 
-def _fire_routine(key: str):
+def _fire_routine(key: str, text: str = ""):
     """routine を API トリガーで起動する。戻り値は (画面に出す結果文, セッション URL か空文字)。
 
     原稿を作って予約ファイルを push するところまでが routine の仕事で、X への投稿はしない。
+    text があれば API トリガーの text として渡す（routine 側には <routine-fire-payload> として届く）。
     """
     label, trig_id = kinds.ROUTINES[key]
     try:
@@ -575,7 +577,8 @@ def _fire_routine(key: str):
     if wait > 0:
         return f"{label}: 起動したばかりです。{int(wait) + 1} 秒待ってから押してください", ""
     req = urllib.request.Request(
-        f"{ROUTINE_FIRE_BASE}/v1/claude_code/routines/{trig_id}/fire", data=b"{}", method="POST",
+        f"{ROUTINE_FIRE_BASE}/v1/claude_code/routines/{trig_id}/fire",
+        data=json.dumps({"text": text} if text else {}).encode("utf-8"), method="POST",
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json",
                  "anthropic-version": "2023-06-01", "anthropic-beta": "experimental-cc-routine-2026-04-01"})
     try:
@@ -591,15 +594,27 @@ def _fire_routine(key: str):
     url = body.get("claude_code_session_url") or ""
     if not SESSION_URL_RE.match(url):
         url = ""
-    return f"{label}: routine を起動しました。原稿ができると下書きが入ります（10〜15 分ほど。「更新」ですぐ反映）", url
+    done = kinds.ROUTINE_DONE.get(key) or "routine を起動しました。原稿ができると下書きが入ります（10〜15 分ほど。「更新」ですぐ反映）"
+    return f"{label}: {done}", url
 
 
 async def run_routine(request: Request):
     key = request.path_params["key"]
     if key not in kinds.ROUTINES:
         return PlainTextResponse("not found", status_code=404)
-    msg, url = await run_in_threadpool(_fire_routine, key)
-    month = (await request.form()).get("month") or ""
+    form = await request.form()
+    text = ""
+    if key in kinds.ROUTINE_INPUTS:
+        text = (form.get("text") or "").strip()
+        if not text:
+            msg, url = f"{kinds.ROUTINES[key][0]}: ネタが空です。入力してから起動してください", ""
+        elif len(text) > kinds.ROUTINE_INPUT_MAX:
+            msg, url = f"{kinds.ROUTINES[key][0]}: ネタが長すぎます（{len(text)} 字。上限 {kinds.ROUTINE_INPUT_MAX} 字）", ""
+        else:
+            msg, url = await run_in_threadpool(_fire_routine, key, text)
+    else:
+        msg, url = await run_in_threadpool(_fire_routine, key)
+    month = form.get("month") or ""
     if not re.fullmatch(r"\d{4}-\d{2}", month):
         month = today_jst().strftime("%Y-%m")
     return RedirectResponse(f"/?month={month}&msg={quote(msg)}" + (f"&session={quote(url, safe='')}" if url else ""),
@@ -751,6 +766,8 @@ routes = [
     Route("/routines/{key}/run", run_routine, methods=["POST"]),
     Route("/api/nb/jobs", nbapi.create_job, methods=["POST"]),             # NotebookLM 中継（X-NB-Token 認証）
     Route("/api/nb/jobs/{job_id}", nbapi.get_job),
+    Route("/api/nb/doc", relayapi.doc, methods=["POST"]),                  # Google ドキュメント中継（同じトークン）
+    Route("/api/nb/note-draft", relayapi.note_draft, methods=["POST"]),    # note 下書き中継（同じトークン）
     Route("/healthz", healthz),
     Mount("/m", StaticFiles(directory=db.MEDIA_DIR), name="media"),       # 公開（Threads が取得）
     Mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static"),

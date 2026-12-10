@@ -90,3 +90,21 @@ if (fileInput) {
   });
   dlg.querySelector("button[data-cancel]").addEventListener("click", function () { dlg.close(); });
 })();
+
+// routine の起動（ネタ入力あり）: ボタンでダイアログを開き、送信したら二重送信を止める
+document.querySelectorAll("button[data-routine-open]").forEach(function (btn) {
+  var dlg = document.getElementById(btn.dataset.routineOpen);
+  if (!dlg) return;
+  var form = dlg.querySelector("form");
+  btn.addEventListener("click", function () {
+    if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
+    dlg.querySelector("textarea").focus();
+  });
+  dlg.querySelector("button[data-cancel]").addEventListener("click", function () {
+    if (typeof dlg.close === "function") dlg.close(); else dlg.removeAttribute("open");
+  });
+  form.addEventListener("submit", function () {
+    var b = form.querySelector("button[type=submit]");
+    setTimeout(function () { b.disabled = true; b.textContent = "起動中…"; }, 0);
+  });
+});

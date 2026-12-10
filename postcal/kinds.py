@@ -48,11 +48,22 @@ PLAN_LABELS = {"rewrite_short": "リライト"}
 # カレンダーの「短文作成」「リライト作成」ボタンが起動するクラウド routine（claude.ai の scheduled task）。
 # キー -> (ボタンの表示名, routine の ID)。起動は postcal/app.py が routine の API トリガー（/fire）を呼ぶ。
 # 起動用トークンは routine ごとに claude.ai の画面で発行し、postcal/data/routine_tokens.json（git 管理外）に置く:
-#   {"short": "sk-ant-oat01-...", "rewrite": "sk-ant-oat01-..."}
+#   {"short": "sk-ant-oat01-...", "rewrite": "sk-ant-oat01-...", "note": "sk-ant-oat01-..."}
 # routine は予約ファイルを push するだけで、下書きの仮枠は従来どおり postcal_import.py が最寄りの空き枠に入れる
 ROUTINES = {
     "short":   ("短文作成",     "trig_018f2gJJwYQ46UifKPtXjq27"),   # z01 X短文投稿 原稿作成
     "rewrite": ("リライト作成", "trig_01Jn62j264FebEPFm4Az1mNP"),   # X リライト投稿 原稿作成（writer-xrewrite）
+    "note":    ("note 執筆",    "trig_01MxUiJnejWoPTycdRK8dtdQ"),   # ライトな note 記事の執筆補助（writer-note-light・W009）
+}
+# 起動時に入力を受け取る routine。キー -> 入力欄の説明。入力は API トリガーの text として渡す
+# （routine のプロンプトが <routine-fire-payload> の中身をネタとして使う）
+ROUTINE_INPUTS = {
+    "note": "ネタ（テキスト・URL・noteNeta[126] などの参照）",
+}
+ROUTINE_INPUT_MAX = 4000   # 字
+# 起動できたときに画面へ出す文。無いキーは既定の文（原稿ができると下書きが入ります）
+ROUTINE_DONE = {
+    "note": "セッションを起動しました。リンクを開いて、対話を続けてください（材料記事ができるまで 20〜30 分ほど）",
 }
 
 MB = 1024 * 1024

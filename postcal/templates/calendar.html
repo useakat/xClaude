@@ -16,11 +16,28 @@
     <button class="btn small" type="submit" title="予約ファイルを今すぐ取り込む（通常は 10 分ごとに自動実行）">↻ 更新</button>
   </form>
   {% for key, (label, trig) in routines.items() %}
+  {% if key in routine_inputs %}
+  <button class="btn small" type="button" data-routine-open="routine-dialog-{{ key }}" title="ネタを入力して、執筆補助のセッションを起動する（投稿はされない）">＋ {{ label }}</button>
+  <dialog class="routine-dialog" id="routine-dialog-{{ key }}">
+    <form method="post" action="/routines/{{ key }}/run">
+      <input type="hidden" name="month" value="{{ '%04d-%02d'|format(year, month) }}">
+      <p><strong>{{ label }}</strong> のセッションを起動します。</p>
+      <label>{{ routine_inputs[key] }}
+        <textarea name="text" rows="6" maxlength="{{ routine_input_max }}" required></textarea>
+      </label>
+      <div class="actions">
+        <button class="btn" type="submit">起動</button>
+        <button class="btn" type="button" data-cancel>キャンセル</button>
+      </div>
+    </form>
+  </dialog>
+  {% else %}
   <form method="post" action="/routines/{{ key }}/run"
         onsubmit="if(!confirm('{{ label }}の routine を起動しますか？（原稿ができるまで 10〜15 分ほど）')) return false; var b=this.querySelector('button'); b.disabled=true; b.textContent='起動中…';">
     <input type="hidden" name="month" value="{{ '%04d-%02d'|format(year, month) }}">
     <button class="btn small" type="submit" title="routine を起動して原稿を作る。できた原稿は下書きとして最寄りの空き枠に入る（投稿はされない）">＋ {{ label }}</button>
   </form>
+  {% endif %}
   {% endfor %}
 </div>
 

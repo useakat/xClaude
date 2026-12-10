@@ -354,6 +354,19 @@ def main():
     )
     args = ap.parse_args()
 
+    # クラウドのセッション（NOTE_SESSION が無い）では、VPS の postcal の中継に切り替える。
+    # 本文中のローカル画像は中継できない（サムネイルのみ）。
+    if not NOTE_SESSION and os.getenv("NOTEBOOKLM_RELAY_URL"):
+        import subprocess
+        client = os.path.join(os.path.dirname(os.path.abspath(__file__)), "postcal_relay_client.py")
+        cmd = [sys.executable, client, "note-draft", args.title, "--base-dir", args.base_dir or "."]
+        if args.eyecatch:
+            cmd += ["--eyecatch", args.eyecatch]
+        if args.note_id:
+            cmd += ["--note-id", str(args.note_id)]
+        body = args.body if args.body is not None else sys.stdin.read()
+        sys.exit(subprocess.run(cmd, input=body, text=True).returncode)
+
     if not NOTE_SESSION:
         print("ERROR: NOTE_SESSION が .env に設定されていません", file=sys.stderr)
         sys.exit(1)

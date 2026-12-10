@@ -12,6 +12,16 @@ set -e
 
 CMD="$1"
 
+# クラウドのセッション（gws の認証が無い）では、VPS の postcal の中継に切り替える。
+# 条件は NotebookLM ブリッジと同じ: NOTEBOOKLM_SSH_HOST が無く、NOTEBOOKLM_RELAY_URL がある。
+if [ -z "$NOTEBOOKLM_SSH_HOST" ] && [ -n "$NOTEBOOKLM_RELAY_URL" ]; then
+  HERE="$(cd "$(dirname "$0")" && pwd)"
+  case "$CMD" in
+    create) exec python3 "$HERE/postcal_relay_client.py" doc-create "$2" ;;
+    export) exec python3 "$HERE/postcal_relay_client.py" doc-export "$2" "$3" ;;
+  esac
+fi
+
 doc_id() {   # URL でも ID でも受け取る
   python3 -c "
 import re, sys
