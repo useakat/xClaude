@@ -114,6 +114,8 @@ fw_end    = val(end_row,  '総フォロワ数')
 fw_start  = val(prev_row, '総フォロワ数')
 note_end  = val(end_row,  'noteフォロワ数')
 note_start= val(prev_row, 'noteフォロワ数')
+thr_end   = val(end_row,  'threads フォロワ数')
+thr_start = val(prev_row, 'threads フォロワ数')
 
 def diff(a, b):
     try: return str(int(a.replace(',','')) - int(b.replace(',','')))
@@ -125,6 +127,9 @@ print(f'fw_diff={diff(fw_end, fw_start)}')
 print(f'note_end={note_end}')
 print(f'note_start={note_start}')
 print(f'note_diff={diff(note_end, note_start)}')
+print(f'thr_end={thr_end}')
+print(f'thr_start={thr_start}')
+print(f'thr_diff={diff(thr_end, thr_start)}')
 
 # 当月・前月のポスト数合計
 def sum_posts(y, m):
@@ -196,6 +201,142 @@ for d in details:
 ```
 
 `note_sales` を記憶する。
+
+---
+
+# STEP 3.5: X プロフ導線指標（前月比・率の有意性つき）
+
+X の「インプ → プロフ → フォロー / note到達」を当月と前月で比べ、月報の「◆ X プロフ導線指標」ブロックをそのまま出力する。
+
+- データ：日次記録 R「インプ」・S「プロフ」・M「新規フォロヷ数」（アカウント全体の日次実数）、note流入元「X bio」（プロフ経由の note 到達）、X投稿一覧（投稿ごとのインプレッション）
+- 投稿本数：X投稿一覧の「通常ポスト＋引用RT」（リプライを除く。日次記録の「ポスト数」と一致）。投稿インプ中央値：同じ投稿のインプレッションの中央値。インプレッションは投稿から最大 8 日分の累積なので、月初に実行すると当月末の投稿は伸び切っておらず、当月の中央値は低めに出る（前月側は成熟済み）
+- 率：アクセス率＝投稿ごとのプロフアクセスの合計÷投稿ごとのインプの合計（X投稿一覧の通常ポスト＋引用RT）、フォロー率＝新規フォロー÷プロフ、到達率＝note到達÷プロフ（この2つは日次記録）
+- 実数の行（投稿本数・投稿インプ中央値・総インプ・プロフアクセス・フォロー・note到達）には、【】の後ろに前月比の倍率（例：3.0倍）を付ける。率の行には付けない。前月が 0 のときは「—」
+- 矢印（↑/↓）は次の2種類だけに、**有意水準 10% で有意なときだけ**付ける。それ以外の実数（投稿本数・総インプ・プロフアクセス・フォロー・note到達）は検定せず、矢印を付けない
+  - **率（アクセス率・フォロー率・到達率）**：ブートストラップと並べ替えの**両方**が有意。**アクセス率は投稿を1単位**（投稿ごとのプロフアクセスとインプの組）、**フォロー率・到達率は日を1単位**にする
+  - アクセス率を投稿単位にした理由：1本の投稿の効果は数日にまたがるので、日を1単位にすると同じ投稿の効果を何度も別の証拠として数え、分散を過小評価する。投稿の効果が3日続く構造を入れたシミュレーションで、差が無いのに両方が有意になる割合は、日単位が 16〜28%、投稿単位が 8〜10%（2026-12-03）。フォロー・note到達は投稿に割り当てられないので日単位のまま。同じ理由で、この2つは判定が甘い可能性がある（この構造での検証は未実施）
+  - **投稿インプ中央値**：矢印は**投稿ごとの中央値のブートストラップ**（投稿を1単位として復元抽出し、月の中央値の差を比べる）が有意のときだけ。バズ1本では動かない
+  - この判定方法は、率の判定を同じ条件のシミュレーション（日次の実データを3日ブロックで引き直し、差なし／差ありを再現）で比べて決めた（2026-12-03）。この2つは、日次の実データを引き直す検証では、3つの率のどれでも誤判定が名目 10% 付近以下だった（ただし上の構造を入れた検証では日単位は甘い）。単純な比率検定や過分散補正の二項は、アクセス率・到達率で誤判定が 30〜40% あった
+  - 1 か月（約 30 日）ずつの比較で拾えるのは大きな変化だけ。フォロー率・アクセス率は 3 割減／3 割増でおよそ半分の検出力、半減なら約 9 割。**到達率は分子が月 10 件前後で検出力が低く（半減でも 2 割以下）、矢印は付きにくい**。矢印が無い＝変化が無い、ではない
+  - 投稿インプは投稿ごとのばらつきが大きい（標準偏差が平均の約 2.3 倍）ので、平均ではなく中央値を表示し、中央値の差を直接比べる。Mann-Whitney は中央値の検定ではなく（分布の形が違うと、中央値が同じでも 45〜79% で有意になる）、平均の比較は誤判定が 17〜21% で検出力も低いので使わない。中央値のブートストラップは誤判定 6〜8%、全体が 3 割下がれば 3〜6 割、2 倍に増えれば 6〜9 割拾える（2026-12-03、投稿を引き直したシミュレーション）。1 か月 25〜76 本ずつでは、小さな変化は拾えない
+- note到達は 2026-10-09 より前を使わない（転送サイトの案内ページ化前でスキャナの自動アクセスが混入。導線ダッシュボードの FUNNEL_START と同じ）。到達率の分母のプロフも同じ期間にそろえる
+- シート読み取りは routine でも止まらない `scripts/sheets_values.py` を使う
+
+```bash
+MONTH_ID="[STEP1の month_id]"
+SS="1_0317hOqbgGfcSZQ9D9-JlwgqvKxzQuRaw08U-5nw0c"
+REPO=$(git rev-parse --show-toplevel)
+TMP=$(mktemp -d)
+python3 "$REPO/scripts/sheets_values.py" get "$SS" "日次記録!A:AB" > "$TMP/daily.json" 2>/dev/null
+python3 "$REPO/scripts/sheets_values.py" get "$SS" "note流入元!A:P" > "$TMP/ref.json" 2>/dev/null
+python3 "$REPO/scripts/sheets_values.py" get "$SS" "X投稿一覧!A:AC" > "$TMP/xposts.json" 2>/dev/null
+python3 - "$MONTH_ID" "$TMP" <<'EOF'
+import json, sys, random, math
+from datetime import datetime, date, timedelta
+month_id, tmp = sys.argv[1], sys.argv[2]
+random.seed(0)
+FUNNEL_START = date(2026, 10, 9)   # これより前の note到達はスキャナ混入のため使わない
+y, m = map(int, month_id.split('-'))
+cur = date(y, m, 1)
+prev = (cur - timedelta(days=1)).replace(day=1)
+def ti(s):
+    try: return int(str(s).replace(',', '').strip())
+    except: return None
+d = json.load(open(f'{tmp}/daily.json'))['values']; h = d[0]
+ci, cp, cn = h.index('インプ'), h.index('プロフ'), h.index('新規フォロヷ数')
+ref = json.load(open(f'{tmp}/ref.json'))['values']; cx = ref[0].index('X bio')
+reach = {}
+for r in ref[1:]:
+    if not r: continue
+    for f in ('%Y/%m/%d', '%Y-%m-%d'):
+        try: reach[datetime.strptime(r[0].strip(), f).date()] = (ti(r[cx]) if cx < len(r) else 0) or 0; break
+        except: pass
+def days(mon):
+    out = []
+    for r in d[1:]:
+        try: dt = datetime.strptime(r[0], '%Y/%m/%d').date()
+        except: continue
+        if (dt.year, dt.month) != (mon.year, mon.month): continue
+        g = lambda c: (ti(r[c]) if c < len(r) else None)
+        if g(ci) is None or g(cp) is None: continue
+        out.append(dict(dt=dt, imp=g(ci), prof=g(cp), fol=g(cn) or 0, reach=reach.get(dt, 0)))
+    return out
+C, P = days(cur), days(prev)
+Cr = [x for x in C if x['dt'] >= FUNNEL_START]; Pr = [x for x in P if x['dt'] >= FUNNEL_START]
+xp = json.load(open(f'{tmp}/xposts.json'))['values']; xh = xp[0]
+xdt, xkind, ximp, xprof = xh.index('投稿日時'), xh.index('ポスト種類'), xh.index('インプレッション'), xh.index('プロフアクセス')
+def post_rows(mon):   # 通常ポスト＋引用RT（リプライを除く）の (プロフアクセス, インプレッション)
+    out = []
+    for r in xp[1:]:
+        if len(r) <= max(xdt, xkind, ximp, xprof) or r[xkind] not in ('通常ポスト', '引用RT'): continue
+        dt = None
+        for f in ('%Y/%m/%d %H:%M:%S', '%Y/%m/%d %H:%M', '%Y/%m/%d'):
+            try: dt = datetime.strptime(r[xdt].strip(), f).date(); break
+            except: pass
+        if dt and (dt.year, dt.month) == (mon.year, mon.month): out.append((ti(r[xprof]) or 0, ti(r[ximp]) or 0))
+    return out
+PRC, PRP = post_rows(cur), post_rows(prev)
+PC, PP = [i for _, i in PRC], [i for _, i in PRP]
+S = lambda x, k: sum(r[k] for r in x)
+def post_med_boot(a, b, B=10000):   # 投稿ごとの中央値のブートストラップ（投稿を1単位として復元抽出）月の中央値の差 両側 p
+    if not a or not b: return 1.0
+    ds = [median(random.choices(a, k=len(a))) - median(random.choices(b, k=len(b))) for _ in range(B)]
+    le = sum(1 for x in ds if x <= 0) / B; ge = sum(1 for x in ds if x >= 0) / B
+    return min(1.0, 2 * min(le, ge))
+def rate_of(x, num, den):
+    D = S(x, den); return S(x, num) / D if D else 0.0
+def boot(a, b, num, den, B=20000):   # 日単位ブートストラップ（日を1日ずつ復元抽出）両側 p
+    if not a or not b: return 1.0
+    def rate(x):
+        N = D = 0
+        for _ in range(len(x)):
+            r = x[random.randrange(len(x))]; N += r[num]; D += r[den]
+        return N / D if D else 0
+    le = sum(1 for _ in range(B) if rate(a) - rate(b) <= 0) / B
+    return 2 * min(le, 1 - le)
+def perm(a, b, num, den, B=10000):   # 並べ替え（日を2か月の間で入れ替え）両側 p
+    if not a or not b: return 1.0
+    al = a + b; m_ = len(a); obs = abs(rate_of(a, num, den) - rate_of(b, num, den)); c = 0
+    for _ in range(B):
+        random.shuffle(al)
+        if abs(rate_of(al[:m_], num, den) - rate_of(al[m_:], num, den)) >= obs - 1e-15: c += 1
+    return (c + 1) / (B + 1)
+rates = {}
+for k, (a, b, num, den) in {'acc': (PRC, PRP, 0, 1), 'fol': (C, P, 'fol', 'prof'), 'reach': (Cr, Pr, 'reach', 'prof')}.items():
+    cv, pv = rate_of(a, num, den), rate_of(b, num, den)
+    pb, pp = boot(a, b, num, den), perm(a, b, num, den)
+    rates[k] = (cv, pv, pb, pp)
+    print(f'# {k}: 当月={cv:.5f} 前月={pv:.5f} ブートストラップp={pb:.3g} 並べ替えp={pp:.3g}')
+def median(x):
+    s = sorted(x); n = len(s)
+    return (s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2) if n else 0.0
+mc, mp = median(PC), median(PP)
+pm = post_med_boot(PC, PP)
+print(f'# 投稿: 当月={len(PC)}本 前月={len(PP)}本 投稿インプ中央値 当月={mc:.0f} 前月={mp:.0f} 投稿ごと中央値ブートストラップp={pm:.3g}')
+post_arrow = (' ↑' if mc > mp else ' ↓') if (pm < 0.10 and mc != mp) else ''
+def arrow(k):
+    cv, pv, pb, pp = rates[k]
+    return (' ↑' if cv > pv else ' ↓') if (pb < 0.10 and pp < 0.10 and cv != pv) else ''
+def times(c, p): return f'{c / p:.1f}倍' if p else '—'   # 前月比（前月が 0 のときは —）
+def cnt(k): return f'{S(C, k):,}【{S(P, k):,}】{times(S(C, k), S(P, k))}'
+def pct(k, nd): cv, pv = rates[k][:2]; return f'{cv*100:.{nd}f}%{arrow(k)}【{pv*100:.{nd}f}%】'
+print('◆ X プロフ導線指標（【】内は先月の数字）')
+print(f'　・総インプ: {cnt("imp")}')
+print(f'　　└　投稿本数: {len(PC)}【{len(PP)}】{times(len(PC), len(PP))}')
+print(f'　　└　投稿インプ中央値: {mc:,.0f}{post_arrow}【{mp:,.0f}】{times(mc, mp)}')
+print(f'　・プロフアクセス: {cnt("prof")}')
+print(f'　　└ アクセス率: {pct("acc", 2)}')
+print(f'　・フォロー: {cnt("fol")}')
+print(f'　　└ フォロー率: {pct("fol", 1)}')
+print(f'　・note到達: {S(Cr, "reach"):,}【{S(Pr, "reach"):,}】{times(S(Cr, "reach"), S(Pr, "reach"))}')
+print(f'　　└ 到達率: {pct("reach", 1)}')
+EOF
+rm -rf "$TMP"
+```
+
+- `#` で始まる行は検定の内訳（当月・前月・2つの方法の p値）。STEP 6 の分析材料として記憶する（月報には載せない）
+- `◆ X プロフ導線指標` 以降の 10 行を `funnel_block` として記憶し、STEP 7 でそのまま貼る（数値・矢印を手で書き換えない）
+- 月末の日次記録が未記入の日は自動で除外される。note流入元の同期は 1 日遅れることがあるので、月初 1 日の実行では前月末日の到達が少なめに出る場合がある
 
 ---
 
@@ -344,6 +485,7 @@ STEP 4 で読み込んだ日報・週報の内容をもとに、以下を生成�
 ## ▼ 悪かったこと、できなかったこと
 - 事実ベースで淡々と書く。自己攻撃・言い訳なし
 - STEP 4.5 の推移表でポスト数・IMP が伸びていない部分があれば構造的問題として記述する
+- STEP 3.5 の X プロフ導線指標は、**矢印のついた率の変化だけ**を「有意な変化」として根拠に使う。矢印のない率の変化は、検出力が足りないだけの場合があるので、「上がった／下がった」と断定しない。投稿インプ中央値も、矢印があるとき（中央値が有意に変わったとき）だけ根拠に使う。投稿本数・総インプ・プロフ・フォロー・note到達は検定していないので、増減の事実だけを書く
 
 ## ▼ 次月への改善、やるべきこと
 - STEP 5 で計画ファイルを読み込めた場合：`## 目標` の数値（note収益・X IMP）・note 価格と本数・X 投稿頻度を具体数字として明記する
@@ -359,6 +501,10 @@ STEP 4 で読み込んだ日報・週報の内容をもとに、以下を生成�
 
 ## ファイルフォーマット
 
+- フォロワー数は X → threads → note の順。増減がマイナスのときは `+` を付けず `（-23）` のように書く
+- `[affiliate]`（Amazon アソシエイト等）は自動で取れないため **0円** で保存する（Xクリエイター収益と同じく、実額が分かったら手で更新）
+- `[total]` ＝ Xクリエイター収益 ＋ note ＋ アフィリエイト
+
 ```markdown
 ---
 title: 月報 [month_label]
@@ -368,12 +514,16 @@ title: 月報 [month_label]
 
 ◆ フォロワー数
 　・X: [fw_end]人（+[fw_diff]）
+　・threads: [thr_end]人（+[thr_diff]）
 　・note: [note_end]人（+[note_diff]）
 
 ◆ マネタイズ
 　・Xクリエイター収益: [x_revenue]円
 　・note（有料記事）: [note_sales_fmt]円
+　・アフィリエイト：[affiliate]円
 　合計: [total]円
+
+[STEP 3.5 の funnel_block（10 行）をそのまま貼る]
 
 ◆ 1か月を振り返って総評
 
@@ -438,6 +588,7 @@ bash $(git -C /root/xClaude rev-parse --show-toplevel)/scripts/commit_and_sync.s
    X フォロワー: [fw_start] → [fw_end]（+[fw_diff]）
    note売上: [note_sales_fmt]円
    Xクリエイター収益: [x_revenue]円（取得不可の場合は 0円。実値が判明後に手動更新）
+   アフィリエイト: [affiliate]円（自動取得なし。0円で保存。実額が判明後に手動更新）
    保存先: docs/reports/monthly/[month_id].md
 ```
 

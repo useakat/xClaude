@@ -12,6 +12,7 @@ description: Claude Code で使用できるスキルの一覧
 | [draft_xstory](/xClaude/skills/draft_xstory/) | X長文ストーリー投稿（what_id W001）のネタ選定から下書き作成、ファクトチェック、トンマナチェック、Gmail下書き作成まで自律実行する |
 | [note-quick](/xClaude/skills/note-quick/) | note-quick スキル |
 | [plan-xnote-funnel](/xClaude/skills/plan-xnote-funnel/) | ネタ選定の直後に、X長文（W001）→ note（W002）の導線を前提とした「分割設計」を対話で確定する上流スキル。X長文でどこまで書くか／有料 note の“売り”に何を温存するか／セルフリプ文面まで決め、共有ブリーフ funnel-brief.md に保存する。本文は書かず、W001・W002 の制作に委譲する。 |
+| [writer-note-light](/xClaude/skills/writer-note-light/) | よーんが自分で書くライトな note 記事（3000字前後・ジャンル不問・W009）の執筆を対話で補助する。ネタを受け取り、NotebookLM でソースを集めて材料記事（検品済み・タイトル5案つき）を書き、よーんの下書きにファクトチェック→素朴な読者チェック→知識ある読者チェックをかけて指摘と修正案を出し、最後にサムネイル・ハッシュタグ・note 下書き保存まで行う。本文は書き換えない。W002（執念の物語の有料記事）とは別系統。 |
 | [writer-xnews](/xClaude/skills/writer-xnews/) | writer-xnews スキル |
 | [writer-xonepoint](/xClaude/skills/writer-xonepoint/) | X用ワンポイント解説投稿を1本作成する。受け取ったネタ情報をもとに投稿原稿を生成する。 |
 | [writer-xpost](/xClaude/skills/writer-xpost/) | X投稿用の汎用 writer。投稿テーマと文字数範囲を受け取り、作業フォルダの spec.md/plan.md/brand.md に従って「フォーカス決定→冒頭フック決定→本文作成」を全自動でこなし、X投稿（冒頭フック→本文→締め）を1本作成する。ユーザー確認なし。 |
@@ -63,7 +64,7 @@ description: Claude Code で使用できるスキルの一覧
 | [check-brand](/xClaude/skills/check-brand/) | 本文テキストを、指定した brand.md に適合させる。brand.md の「採点基準」で全項目8点以上になるまで書き直し、最後にトンマナ調整する。第1引数に brand.md パス（省略可）、残りを本文として受け取り、最終原稿とスコアサマリー・トンマナサマリーを返す。 |
 | [check-critic](/xClaude/skills/check-critic/) | 原稿を「知識ある読者」になりきった別コンテキストのサブエージェントに読ませ、事実への反論・単純化しすぎの箇所・本文が触れていない前提への疑問を列挙する。改稿はせず、出力は裏取り工程（check-fact-lim / check-fact）への入力として返す。第1引数に分野ヒント（省略可）、残りを本文として受け取る。 |
 | [check-fact](/xClaude/skills/check-fact/) | ファクトチェック付き品質レビュー。テキストまたは Drive ファイル ID を入力として受け付ける。 |
-| [check-fact-lim](/xClaude/skills/check-fact-lim/) | ファクトチェック付き品質レビュー（NotebookLM の特定ノートブックのソースのみを根拠にする）。第1引数に notebook_id、第2引数以降にテキストまたは Drive ファイル ID を受け取る。 |
+| [check-fact-lim](/xClaude/skills/check-fact-lim/) | ファクトチェック付き品質レビュー（NotebookLM の特定ノートブックのソースのみを根拠にする）。第1引数に notebook_id、第2引数以降にテキストまたは Drive ファイル ID を受け取る。notebook_id が「rag:<番号>」のときは、VPS 上の自前のソース保管庫（scripts/rag.py）のソースを根拠にする（予備。現在は運用で使っていない。z01 など通常の制作は NotebookLM の notebook_id を渡す）。 |
 | [check-reader](/xClaude/skills/check-reader/) | 原稿を「素朴な読者」になりきったサブエージェントに読ませ、誤解を招く箇所・曖昧で意味が確定しない箇所・不自然な日本語・フック未回収を列挙して、それらがなくなるまで改稿する。第1引数にペルソナ定義ファイルパス（省略可）、残りを本文として受け取る。`--plan` を先頭に付けると【構成モード】: 執筆前の構成案（agenda）を読者役に読ませ、章ごとの疑問・期待する種明かし・難所の予感を列挙して返す（改稿はしない）。`--fold` を先頭に付けると【折り返しモード】: タイムラインで実際に見える冒頭280weight分だけを読者役に読ませ、「さらに表示」を押したくなるかを判定して改稿する。 |
 | [check-yohn](/xClaude/skills/check-yohn/) | よーん本人の過去の修正指摘（W001/W002/W003/Z01 のセッション履歴・のべ1400発言）から蒸留した検品ペルソナに原稿を読ませ、「よーんならどこを直させるか」を先回りして列挙・改稿する最終検品。ユーザー提示の直前に実行し、指摘が出なくなるまで改稿する（最大3ループ）。ペルソナは共通コア＋プロジェクト別補足（w001/w003/z01）で、作業フォルダから自動選択。第1引数にペルソナ定義ファイルパス（省略可）、残りを本文（またはファイルパス）として受け取る。 |
 

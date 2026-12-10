@@ -37,6 +37,8 @@ category: リサーチ・分析
 
 存在しない場合は中断し `bash scripts/notebooklm_auth_push.sh` を案内する。
 
+**【routine / クラウド環境の例外】** 環境変数 `NOTEBOOKLM_RELAY_URL` と `NOTEBOOKLM_RELAY_TOKEN` がある環境では、上の確認を飛ばして Step 1 へ進む。クラウドは SSH で Windows の Chrome に届かないため、ブリッジ（`notebooklm_browser_bridge.py`）が VPS の postcal（`/api/nb/*`）経由の中継に自動で切り替わる（`scripts/nb_relay_client.py`。2026-12-04）。コマンドと出力は同じ。
+
 ### Step 1. テーマ取得
 
 `$ARGUMENTS` をテーマとして読み取る。未指定ならユーザーに入力を求める。

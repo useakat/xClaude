@@ -40,6 +40,18 @@ else
   git add -A
 fi
 
+# スキル（.claude/skills/）の変更を含むコミットでは、Wiki のスキルページを生成して同じコミットに入れる。
+# PostToolUse hook は「git -C …xClaude commit」の形でしか発火せず、このスクリプト経由のコミットでは
+# ページが作られなかった。hook は生成するだけでコミットもしないため、ここで両方を行う（2026-12-10）。
+if git diff --cached --name-only | grep -q '^\.claude/skills/'; then
+  echo "📚 スキルの変更を含むため、Wiki のスキルページを生成します"
+  if python3 "$REPO_ROOT/scripts/update_wiki_skills.py" >/dev/null 2>&1; then
+    git add -- docs/skills .claude/skills/metadata.yaml
+  else
+    echo "⚠ Wiki のスキルページの生成に失敗しました（コミットは続けます）"
+  fi
+fi
+
 # ステージ結果の確認（対象指定時に差分が無いケースを拾う）
 if git diff --cached --quiet; then
   echo "✓ 変更なし（ステージされたものがありません）"
