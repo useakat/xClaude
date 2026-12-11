@@ -12,6 +12,7 @@ description: Claude Code で使用できるスキルの一覧
 | [draft_xstory](/xClaude/skills/draft_xstory/) | X長文ストーリー投稿（what_id W001）のネタ選定から下書き作成、ファクトチェック、トンマナチェック、Gmail下書き作成まで自律実行する |
 | [note-quick](/xClaude/skills/note-quick/) | note-quick スキル |
 | [plan-xnote-funnel](/xClaude/skills/plan-xnote-funnel/) | ネタ選定の直後に、X長文（W001）→ note（W002）の導線を前提とした「分割設計」を対話で確定する上流スキル。X長文でどこまで書くか／有料 note の“売り”に何を温存するか／セルフリプ文面まで決め、共有ブリーフ funnel-brief.md に保存する。本文は書かず、W001・W002 の制作に委譲する。 |
+| [title-note](/xClaude/skills/title-note/) | 確定した本文から note 記事のタイトルを対話で決める。「タイトルだけで内容がわかる」案を型を分けて5つ出し、よーんの採否・自作案・修正指示に応じて案を出し直し、絞り込んだ候補を「素朴な読者」役のサブエージェントに1案ずつ読ませて誤読と引きを確かめ、確定する。第1引数に本文ファイルのパス（または本文そのもの）、`--max <字数>` で上限（既定50字）を受け取る。本文は書き換えない。 |
 | [writer-note-light](/xClaude/skills/writer-note-light/) | よーんが自分で書くライトな note 記事（3000字前後・ジャンル不問・W009）の執筆を対話で補助する。ネタを受け取り、NotebookLM でソースを集めて材料記事（検品済み・タイトル5案つき）を書き、よーんの下書きにファクトチェック→素朴な読者チェック→知識ある読者チェックをかけて指摘と修正案を出し、最後にサムネイル・ハッシュタグ・note 下書き保存まで行う。本文は書き換えない。W002（執念の物語の有料記事）とは別系統。 |
 | [writer-xnews](/xClaude/skills/writer-xnews/) | writer-xnews スキル |
 | [writer-xonepoint](/xClaude/skills/writer-xonepoint/) | X用ワンポイント解説投稿を1本作成する。受け取ったネタ情報をもとに投稿原稿を生成する。 |
