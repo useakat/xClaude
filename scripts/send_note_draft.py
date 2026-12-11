@@ -131,13 +131,74 @@ def upload_eyecatch(note_id, path: Path) -> str:
     return r.json()["data"]["url"]
 
 
-def md_to_note_html(md_text: str, image_resolver=None) -> str:
+_BR = "\x00BR\x00"        # keep_lines: 段落内の改行の目印
+_EMPTY = "\x00EMPTY\x00"  # keep_lines: 場面の切れ目（空行2つ以上）の目印
+
+
+def _group_plain_lines(lines: list) -> list:
+    """keep_lines 用の前処理。連続する地の文の行を1行にまとめる。
+
+    - 空行で区切られたまとまり（連続する地の文の行）を、_BR でつないだ1行にする
+    - 空行が2つ以上続く箇所には _EMPTY の行を置く（note 上で1行ぶんの空きにする）
+    - 見出し・画像・引用・コードブロック・コメント・水平線は、まとめずにそのまま通す
+    """
+    def is_block(line: str) -> bool:
+        t = line.strip()
+        return (
+            line.startswith(("# ", "## ", "### ", "```"))
+            or t.startswith(("![", ">", "<!--"))
+            or t in ("---", "***", "___")
+        )
+
+    out = []
+    buf = []
+    blanks = 0
+    in_code = False
+
+    def flush():
+        if buf:
+            out.append(_BR.join(buf))
+            buf.clear()
+
+    for line in lines:
+        if line.startswith("```"):
+            flush()
+            in_code = not in_code
+            out.append(line)
+            blanks = 0
+            continue
+        if in_code:
+            out.append(line)
+            continue
+        if line.strip() == "":
+            flush()
+            blanks += 1
+            continue
+        if blanks >= 2 and out:
+            out.append(_EMPTY)
+        blanks = 0
+        if is_block(line):
+            flush()
+            out.append(line)
+        else:
+            buf.append(line)
+    flush()
+    return out
+
+
+def md_to_note_html(md_text: str, image_resolver=None, keep_lines: bool = False) -> str:
     """Markdown を note の内部 HTML 形式に変換する。
 
     image_resolver は ![alt](path) の path を受け取り、埋め込み情報 dict または
     None（＝変換せずそのまま残す）を返す関数。
+
+    keep_lines=True にすると、X 用の本文のように「数行のまとまり＋空行」で組んだ文章の
+    見た目を保つ：連続する行を1段落にまとめて行内改行（<br>）にし、空行2つ以上は
+    1行ぶんの空きにし、見出し（H2）が無ければ目次を入れない。既定（False）は従来どおり。
     """
     lines = md_text.strip().split("\n")
+    if keep_lines:
+        lines = _group_plain_lines(lines)
     parts = []
     in_code_block = False
     code_lines = []
@@ -169,6 +230,11 @@ def md_to_note_html(md_text: str, image_resolver=None) -> str:
             continue
 
         if line.strip() == "":
+            continue
+
+        if line == _EMPTY:
+            # note のエディタが空行に対して出す形（<p><br></p>）に合わせる
+            parts.append(f'<p name="{uid}" id="{uid}"><br></p>')
             continue
 
         # HTML コメント行（`<!-- ハッシュタグ -->` など）は本文に出さない
@@ -239,11 +305,14 @@ def md_to_note_html(md_text: str, image_resolver=None) -> str:
         elif line.startswith("### "):
             parts.append(f'<h3 name="{uid}" id="{uid}">{convert_inline(line[4:])}</h3>')
         else:
-            parts.append(f'<p name="{uid}" id="{uid}">{convert_inline(line)}</p>')
+            html = "<br>".join(convert_inline(seg) for seg in line.split(_BR))
+            parts.append(f'<p name="{uid}" id="{uid}">{html}</p>')
 
-    toc_uid = str(uuid.uuid4())
-    toc = f'<table-of-contents name="{toc_uid}" id="{toc_uid}"><br></table-of-contents>'
-    parts.insert(toc_index if toc_index is not None else 0, toc)
+    # keep_lines で見出しが無い記事には目次を入れない（中身のない目次になるため）
+    if not (keep_lines and toc_index is None):
+        toc_uid = str(uuid.uuid4())
+        toc = f'<table-of-contents name="{toc_uid}" id="{toc_uid}"><br></table-of-contents>'
+        parts.insert(toc_index if toc_index is not None else 0, toc)
 
     return "\n".join(parts)
 
@@ -255,6 +324,7 @@ def create_draft(
     eyecatch: Path = None,
     upload_images: bool = True,
     note_id: int = None,
+    keep_lines: bool = False,
 ) -> dict:
     """下書きを保存する。
 
@@ -300,7 +370,7 @@ def create_draft(
         r1.raise_for_status()
         note_id = r1.json()["data"]["id"]
 
-    body_html = md_to_note_html(body_md, image_resolver=resolve)
+    body_html = md_to_note_html(body_md, image_resolver=resolve, keep_lines=keep_lines)
 
     # ② 本文とタイトルを保存
     r2 = requests.post(
@@ -352,11 +422,21 @@ def main():
         action="store_true",
         help="本文中の画像をアップロードせず Markdown のまま残す",
     )
+    ap.add_argument(
+        "--keep-lines",
+        action="store_true",
+        help="X 用の本文のように「数行のまとまり＋空行」で組んだ文章の見た目を保つ"
+        "（連続する行を1段落にまとめて行内改行にし、空行2つ以上は1行空け、"
+        "見出しが無ければ目次を入れない）",
+    )
     args = ap.parse_args()
 
     # クラウドのセッション（NOTE_SESSION が無い）では、VPS の postcal の中継に切り替える。
     # 本文中のローカル画像は中継できない（サムネイルのみ）。
     if not NOTE_SESSION and os.getenv("NOTEBOOKLM_RELAY_URL"):
+        if args.keep_lines:
+            print("ERROR: --keep-lines は中継経由の保存では使えません", file=sys.stderr)
+            sys.exit(1)
         import subprocess
         client = os.path.join(os.path.dirname(os.path.abspath(__file__)), "postcal_relay_client.py")
         cmd = [sys.executable, client, "note-draft", args.title, "--base-dir", args.base_dir or "."]
@@ -383,6 +463,7 @@ def main():
         eyecatch=args.eyecatch,
         upload_images=not args.no_images,
         note_id=args.note_id,
+        keep_lines=args.keep_lines,
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
     if result["failed_images"]:
