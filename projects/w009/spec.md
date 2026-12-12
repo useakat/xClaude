@@ -98,8 +98,12 @@ W002 と同じ 2 段階運用（`../w002/spec.md`「参考情報の書式（2段
       ```bash
       ART=projects/w009/YYYY-MM-DD_<短いタイトル>
       python3 scripts/send_note_draft.py "<確定タイトル>" \
-        --base-dir "$ART/output" --eyecatch "images/thumbnail.png" < "$ART/output/index.md"
+        --base-dir "$ART/output" --eyecatch "images/thumbnail.png" \
+        --keep-lines --keep-hr --note-cards < "$ART/output/index.md"
       ```
+      - `--keep-lines`：X 風の短い段落（数行＋空行）で組んだ記事のとき。通常の段落で組む記事では付けない
+      - `--keep-hr`：`---` を区切り線にする。本文末の「この話が面白かったら」など、区切り線を入れたいとき
+      - `--note-cards`：単独行の note 記事 URL をカード表示にする。1 つでも URL を置くなら付ける（付けないと URL の文字のまま）
       `edit_url` を提示する。再実行は `--note-id <既存の下書きID>`。公開・有料設定は note.com でよーんが行う
    8. **記録**：`note-record.md`（`title`・`what_id: W009`・`neta_id`・`draft_edit_url`）を作る。ネタシート由来なら該当行のステータスを「使用済み」にする
 9. **記事フォルダを Drive へアップロード** — 記事フォルダを丸ごと、Drive `xClaude/projects/w009` 配下に上げる（画像含む・フォルダ構造を再現・同名は更新される冪等動作。W002 のフロー17 と同方式）。

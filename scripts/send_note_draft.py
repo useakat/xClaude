@@ -135,6 +135,56 @@ _BR = "\x00BR\x00"        # keep_lines: 段落内の改行の目印
 _EMPTY = "\x00EMPTY\x00"  # keep_lines: 場面の切れ目（空行2つ以上）の目印
 
 
+def get_note_key(note_id) -> str:
+    """下書きの ID から、その下書きの key（n…）を引く。下書き一覧から探す。"""
+    for page in range(1, 20):
+        r = requests.get(
+            f"https://note.com/api/v2/note_list/contents?status=draft&page={page}",
+            headers=_headers(False),
+            timeout=30,
+        )
+        r.raise_for_status()
+        data = r.json()["data"]
+        for n in data.get("notes", []):
+            if n.get("id") == int(note_id) and n.get("key"):
+                return n["key"]
+        if data.get("isLastPage"):
+            break
+    raise RuntimeError(f"下書き {note_id} の key が見つかりません")
+
+
+def get_note_embed_key(url: str, note_key: str) -> tuple:
+    """note 記事 URL のカード表示用の embedded-content-key を note に発行してもらう。
+
+    エディタが URL の行で Enter を押したときに呼ぶ API（POST /api/v1/embed）と同じもの。
+    multipart/form-data で url・height・embeddable_type・embeddable_key を送る。
+    embeddable_key には、カードにする記事ではなく、カードを置く下書き自身の key を入れる。
+    キーは URL ごとではなく、カードを作るたびに別の値が発行される。
+
+    戻り値は (キー, <figure> の中に入れる iframe の HTML)。エディタが保存するカードは
+    <figure …><iframe class="note-embed" height="211" …></iframe></figure> の形で、iframe が
+    空だとカードとして表示されない。
+    """
+    headers = _headers(False)   # multipart の Content-Type は requests に任せる
+    r = requests.post(
+        "https://note.com/api/v1/embed",
+        headers=headers,
+        files={
+            "url": (None, url),
+            "height": (None, "211"),
+            "embeddable_type": (None, "Note"),
+            "embeddable_key": (None, note_key),
+        },
+        timeout=30,
+    )
+    r.raise_for_status()
+    ec = r.json()["data"]["embedded_content"]
+    iframe = ec["html_for_embed"].replace('height=""', 'height="211"', 1)
+    if 'tabindex=' not in iframe:
+        iframe = iframe.replace("></iframe>", ' tabindex="-1"></iframe>', 1)
+    return ec["key"], iframe
+
+
 def _group_plain_lines(lines: list) -> list:
     """keep_lines 用の前処理。連続する地の文の行を1行にまとめる。
 
@@ -196,7 +246,14 @@ def _group_plain_lines(lines: list) -> list:
     return out
 
 
-def md_to_note_html(md_text: str, image_resolver=None, keep_lines: bool = False) -> str:
+def md_to_note_html(
+    md_text: str,
+    image_resolver=None,
+    keep_lines: bool = False,
+    keep_hr: bool = False,
+    note_cards: bool = False,
+    embed_key_resolver=None,
+) -> str:
     """Markdown を note の内部 HTML 形式に変換する。
 
     image_resolver は ![alt](path) の path を受け取り、埋め込み情報 dict または
@@ -205,6 +262,14 @@ def md_to_note_html(md_text: str, image_resolver=None, keep_lines: bool = False)
     keep_lines=True にすると、X 用の本文のように「数行のまとまり＋空行」で組んだ文章の
     見た目を保つ：連続する行を1段落にまとめて行内改行（<br>）にし、空行2つ以上は
     1行ぶんの空きにし、見出し（H2）が無ければ目次を入れない。既定（False）は従来どおり。
+
+    keep_hr=True にすると、`---` の行を区切り線（<hr>）にする。既定（False）は従来どおり、
+    水平線は note の本文では使わないので読み飛ばす（W002 などの `---` を変えないため）。
+
+    note_cards=True にすると、単独行の note 記事 URL（https://note.com/<ユーザー>/n/n…）を
+    カード表示の埋め込み（<figure embedded-service="note">）にする。既定（False）は普通の段落。
+    embed_key_resolver は (url, identifier) を受け取って (embedded-content-key, iframe の HTML)
+    を返す関数。カードはキーと iframe が無いと表示されない。None のときはどちらも無しで出力する。
     """
     lines = md_text.strip().split("\n")
     if keep_lines:
@@ -220,6 +285,7 @@ def md_to_note_html(md_text: str, image_resolver=None, keep_lines: bool = False)
     # note のエディタは alt を画面に表示するため、説明文は alt ではなくここに入れる。
     caption_pattern = re.compile(r"^>\s?(.*)$")
     last_figure_index = None   # 直前に出力した figure の parts 上の位置
+    note_url_pattern = re.compile(r"^https://note\.com/[^/\s]+/n/(n[0-9a-f]+)$")
 
     for line in lines:
         uid = str(uuid.uuid4())
@@ -255,9 +321,35 @@ def md_to_note_html(md_text: str, image_resolver=None, keep_lines: bool = False)
         if line.startswith("# "):
             continue
 
-        # 水平線は note の本文では使わない
+        # 水平線は、既定では note の本文では使わない。keep_hr=True のときだけ区切り線にする
         if line.strip() in ("---", "***", "___"):
+            if keep_hr:
+                parts.append(f'<hr name="{uid}" id="{uid}">')
             continue
+
+        # 単独行の note 記事 URL は、note_cards=True のときカード表示の埋め込みにする
+        if note_cards:
+            url_line = line.strip()
+            trailing_gap = url_line.endswith(_BR)   # 後ろに空行2つ以上が続いた印
+            if trailing_gap:
+                url_line = url_line[: -len(_BR)].strip()
+            cm_note = note_url_pattern.match(url_line)
+            if cm_note:
+                src = url_line
+                key_attr = ""
+                iframe_html = "\n"
+                if embed_key_resolver is not None:
+                    embed_key, iframe_html = embed_key_resolver(src, cm_note.group(1))
+                    key_attr = f' embedded-content-key="{embed_key}"'
+                parts.append(
+                    f'<figure name="{uid}" id="{uid}" data-src="{src}" '
+                    f'data-identifier="{cm_note.group(1)}" embedded-service="note"{key_attr}>{iframe_html}</figure>'
+                )
+                if trailing_gap:
+                    gap_uid = str(uuid.uuid4())
+                    parts.append(f'<p name="{gap_uid}" id="{gap_uid}"><br></p>')
+                last_figure_index = None
+                continue
 
         # 画像行（単独行の ![alt](path) のみ figure に変換する）
         m = img_pattern.match(line.strip())
@@ -335,6 +427,8 @@ def create_draft(
     upload_images: bool = True,
     note_id: int = None,
     keep_lines: bool = False,
+    keep_hr: bool = False,
+    note_cards: bool = False,
 ) -> dict:
     """下書きを保存する。
 
@@ -370,6 +464,7 @@ def create_draft(
 
     # ① 下書きを新規作成（ID を取得）。note_id 指定時は既存の下書きを使う
     reused = note_id is not None
+    note_key = None
     if note_id is None:
         r1 = requests.post(
             "https://note.com/api/v1/text_notes",
@@ -379,8 +474,20 @@ def create_draft(
         )
         r1.raise_for_status()
         note_id = r1.json()["data"]["id"]
+        note_key = r1.json()["data"].get("key")
 
-    body_html = md_to_note_html(body_md, image_resolver=resolve, keep_lines=keep_lines)
+    body_html = md_to_note_html(
+        body_md,
+        image_resolver=resolve,
+        keep_lines=keep_lines,
+        keep_hr=keep_hr,
+        note_cards=note_cards,
+        embed_key_resolver=(
+            (lambda u, ident: get_note_embed_key(u, note_key or get_note_key(note_id)))
+            if note_cards
+            else None
+        ),
+    )
 
     # ② 本文とタイトルを保存
     r2 = requests.post(
@@ -439,13 +546,23 @@ def main():
         "（連続する行を1段落にまとめて行内改行にし、空行2つ以上は1行空け、"
         "見出しが無ければ目次を入れない）",
     )
+    ap.add_argument(
+        "--keep-hr",
+        action="store_true",
+        help="`---` の行を区切り線にする（既定は従来どおり読み飛ばす）",
+    )
+    ap.add_argument(
+        "--note-cards",
+        action="store_true",
+        help="単独行の note 記事 URL をカード表示の埋め込みにする（既定は普通の段落）",
+    )
     args = ap.parse_args()
 
     # クラウドのセッション（NOTE_SESSION が無い）では、VPS の postcal の中継に切り替える。
     # 本文中のローカル画像は中継できない（サムネイルのみ）。
     if not NOTE_SESSION and os.getenv("NOTEBOOKLM_RELAY_URL"):
-        if args.keep_lines:
-            print("ERROR: --keep-lines は中継経由の保存では使えません", file=sys.stderr)
+        if args.keep_lines or args.keep_hr or args.note_cards:
+            print("ERROR: --keep-lines / --keep-hr / --note-cards は中継経由の保存では使えません", file=sys.stderr)
             sys.exit(1)
         import subprocess
         client = os.path.join(os.path.dirname(os.path.abspath(__file__)), "postcal_relay_client.py")
@@ -474,6 +591,8 @@ def main():
         upload_images=not args.no_images,
         note_id=args.note_id,
         keep_lines=args.keep_lines,
+        keep_hr=args.keep_hr,
+        note_cards=args.note_cards,
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
     if result["failed_images"]:
