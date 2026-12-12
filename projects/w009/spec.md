@@ -102,6 +102,13 @@ W002 と同じ 2 段階運用（`../w002/spec.md`「参考情報の書式（2段
       ```
       `edit_url` を提示する。再実行は `--note-id <既存の下書きID>`。公開・有料設定は note.com でよーんが行う
    8. **記録**：`note-record.md`（`title`・`what_id: W009`・`neta_id`・`draft_edit_url`）を作る。ネタシート由来なら該当行のステータスを「使用済み」にする
+9. **記事フォルダを Drive へアップロード** — 記事フォルダを丸ごと、Drive `xClaude/projects/w009` 配下に上げる（画像含む・フォルダ構造を再現・同名は更新される冪等動作。W002 のフロー17 と同方式）。
+   ```bash
+   bash scripts/drive_put_folder.sh projects/w009/YYYY-MM-DD_<短いタイトル> 1vrm_HJ_PflZit1QKrNvbJGGYjNAeMzwh
+   ```
+   - 記事フォルダの画像は git にコミットしない（`.gitignore`）ので、サムネイルなどの画像を残す先はこの Drive になる。サムネイルを作り直した・本文を直したときも、同じコマンドで更新する
+   - `1vrm_…` は Drive の `xClaude/projects/w009` フォルダの ID（2026-12-12 作成）
+   - クラウドのセッションでも同じコマンドで動く。`gws` の認証が無いので、`drive_put_folder.sh` が VPS の postcal の中継（`/api/nb/drive-folder`）に自動で切り替える。**書き込める先は `xClaude/projects/w009` 配下だけ**（ほかの親フォルダ ID は拒否される）。拡張子は md・png・jpg・txt・json、全体 24MB・200 ファイルまで
 
 ### チェック結果の出し方（手順 5〜7 共通）
 

@@ -20,6 +20,12 @@ if [ ! -d "$LOCAL_DIR" ]; then
   exit 1
 fi
 
+# クラウドのセッション（gws の認証が無い）では、VPS の postcal の中継に切り替える（W009 配下のみ）。
+# 条件は drive_doc.sh と同じ: NOTEBOOKLM_SSH_HOST が無く、NOTEBOOKLM_RELAY_URL がある。
+if [ -z "${NOTEBOOKLM_SSH_HOST:-}" ] && [ -n "${NOTEBOOKLM_RELAY_URL:-}" ]; then
+  exec python3 "$SCRIPT_DIR/postcal_relay_client.py" drive-folder "$LOCAL_DIR" "$PARENT_ID"
+fi
+
 # Drive 上で name のフォルダを親の下に取得（無ければ作成）し、その id を返す
 get_or_create_folder() {
   local name="$1" parent="$2" params id

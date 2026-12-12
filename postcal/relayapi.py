@@ -1,4 +1,4 @@
-"""postcal の中継 API（Google ドキュメント・note 下書き）。/api/nb/doc と /api/nb/note-draft。
+"""postcal の中継 API（Google ドキュメント・note 下書き・Drive フォルダ）。/api/nb/doc・/api/nb/note-draft・/api/nb/drive-folder。
 
 クラウドのセッション（/writer-note-light の routine）には gws の認証も note のログイン情報も無い。
 VPS のこのアプリが依頼を受け、scripts/drive_doc.sh と scripts/send_note_draft.py を代わりに実行する
@@ -8,11 +8,15 @@ public_paths）をそのまま使うため。認証は NotebookLM 中継と同�
   POST /api/nb/doc         {"action": "create", "title": "..."}   → {"id", "url"}
                            {"action": "export", "id": "..."}      → {"markdown"}
   POST /api/nb/note-draft  {"title", "markdown", "note_id"?, "eyecatch_b64"?} → send_note_draft.py の結果 JSON
+  POST /api/nb/drive-folder {"parent_id", "folder", "files": [{"path", "b64"}]} → {"uploaded": 件数}
+                           記事フォルダを scripts/drive_put_folder.sh で Drive にアップロードする（2026-12-12）
 
 トークンが漏れたときの被害を小さくするための制限:
 - 取得（export）できるのは、この中継で作ったドキュメントだけ（data/relay_docs.json に ID を控える）。
   Drive のほかのファイルは読めない。ドキュメントへの書き込み・削除はできない。
 - note は下書きの作成・上書きだけ（公開はできない）。上書きできるのは、この中継で作った下書きだけ。
+- Drive フォルダは書き込み専用（読み出しはできない）。書き込める先は DRIVE_PARENTS の親フォルダ（W009）の配下だけ。
+  フォルダ名・パス・拡張子・大きさを下の定数で制限する。
 """
 import base64
 import json
@@ -42,7 +46,19 @@ MAX_EYECATCH = 8 * 1024 * 1024  # バイト（復号後）
 MAX_REGISTRY = 500              # 控える ID の上限（古いものから落とす）
 LOCAL_IMAGE_RE = re.compile(r"^!\[[^\]]*\]\((?!https?://)[^)]+\)\s*$", re.M)
 
+# Drive フォルダ中継：書き込める親フォルダ（Drive の xClaude/projects/w009）。ほかの親は拒否する
+DRIVE_PARENTS = {"1vrm_HJ_PflZit1QKrNvbJGGYjNAeMzwh": "w009"}
+DRIVE_PUT_FOLDER = os.path.join(REPO_ROOT, "scripts", "drive_put_folder.sh")
+FOLDER_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_[A-Za-z0-9][A-Za-z0-9-]{0,14}$")
+PATH_PART_RE = re.compile(r"^[A-Za-z0-9._\-]+$")
+DRIVE_EXTS = {".md", ".png", ".jpg", ".jpeg", ".txt", ".json"}
+MAX_FILES = 200
+MAX_FILE_BYTES = 8 * 1024 * 1024
+MAX_TOTAL_BYTES = 24 * 1024 * 1024
+MAX_DEPTH = 4                   # 記事フォルダの下のサブフォルダの深さ
+
 _lock = threading.Lock()
+_drive_lock = threading.Lock()  # アップロードは同時に1つだけ（Drive への同時書き込みを避ける）
 
 
 def _registry() -> dict:
@@ -150,6 +166,48 @@ def _note_draft(body: dict):
     return {"returncode": r.returncode, "result": result}, 200
 
 
+def _drive_folder(body: dict):
+    parent = body.get("parent_id") or ""
+    folder = body.get("folder") or ""
+    files = body.get("files")
+    if parent not in DRIVE_PARENTS:
+        return {"error": "parent folder not allowed"}, 403
+    if not isinstance(folder, str) or not FOLDER_RE.match(folder):
+        return {"error": "invalid folder name"}, 400
+    if not isinstance(files, list) or not files or len(files) > MAX_FILES:
+        return {"error": "invalid files"}, 400
+    decoded, total = [], 0
+    for f in files:
+        if not isinstance(f, dict) or not isinstance(f.get("path"), str) or not isinstance(f.get("b64"), str):
+            return {"error": "invalid file entry"}, 400
+        parts = f["path"].split("/")
+        if len(parts) > MAX_DEPTH + 1 or any(not PATH_PART_RE.match(x) or x in (".", "..") or x.startswith(".")
+                                              for x in parts):
+            return {"error": "invalid path", "detail": f["path"][:100]}, 400
+        if os.path.splitext(parts[-1])[1].lower() not in DRIVE_EXTS:
+            return {"error": "extension not allowed", "detail": parts[-1][:100]}, 400
+        try:
+            raw = base64.b64decode(f["b64"], validate=True)
+        except (ValueError, TypeError):
+            return {"error": "invalid base64", "detail": f["path"][:100]}, 400
+        total += len(raw)
+        if len(raw) > MAX_FILE_BYTES or total > MAX_TOTAL_BYTES:
+            return {"error": "too large"}, 400
+        decoded.append((parts, raw))
+    with _drive_lock, tempfile.TemporaryDirectory() as td:
+        root = os.path.join(td, folder)
+        for parts, raw in decoded:
+            dest = os.path.join(root, *parts)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "wb") as fh:
+                fh.write(raw)
+        r = subprocess.run(["bash", DRIVE_PUT_FOLDER, root, parent], capture_output=True, text=True,
+                           timeout=540, cwd=REPO_ROOT, env=_env())
+    if r.returncode != 0:
+        return {"error": "upload failed", "detail": (r.stderr or "")[-300:]}, 502
+    return {"uploaded": len(decoded), "project": DRIVE_PARENTS[parent], "folder": folder}, 200
+
+
 async def _handle(request: Request, fn):
     err = nbapi._auth_error(request)
     if err:
@@ -173,3 +231,7 @@ async def doc(request: Request):
 
 async def note_draft(request: Request):
     return await _handle(request, _note_draft)
+
+
+async def drive_folder(request: Request):
+    return await _handle(request, _drive_folder)

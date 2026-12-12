@@ -11,6 +11,7 @@
   postcal_relay_client.py doc-export <file-id|URL> <出力先>   → ファイルに保存
   postcal_relay_client.py note-draft "<タイトル>" [--base-dir DIR] [--eyecatch PATH] [--note-id ID] < 本文.md
                                                              → 結果の JSON（画像の失敗は終了コード 2）
+  postcal_relay_client.py drive-folder <記事フォルダ> <親フォルダID>   → Drive に記事フォルダを丸ごと上げる（W009 配下のみ）
 環境変数: NOTEBOOKLM_RELAY_URL / NOTEBOOKLM_RELAY_TOKEN（NotebookLM 中継と共通）
 制限: 取得できるのは中継で作ったドキュメントだけ。note は本文中のローカル画像に未対応（サムネイルのみ）。
 依存: 標準ライブラリのみ。
@@ -25,9 +26,10 @@ import urllib.error
 import urllib.request
 
 HTTP_TIMEOUT = 240
+DRIVE_HTTP_TIMEOUT = 600   # フォルダ一式のアップロードは時間がかかる
 
 
-def _call(path: str, payload: dict) -> dict:
+def _call(path: str, payload: dict, timeout: int = HTTP_TIMEOUT) -> dict:
     base = (os.environ.get("NOTEBOOKLM_RELAY_URL") or "").rstrip("/")
     token = (os.environ.get("NOTEBOOKLM_RELAY_TOKEN") or "").strip()
     if not base or not token:
@@ -35,7 +37,7 @@ def _call(path: str, payload: dict) -> dict:
     req = urllib.request.Request(base + path, data=json.dumps(payload).encode("utf-8"), method="POST",
                                  headers={"X-NB-Token": token, "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8", "replace") or "{}")
     except urllib.error.HTTPError as e:
         try:
@@ -61,8 +63,30 @@ def main() -> int:
     p = sub.add_parser("note-draft")
     p.add_argument("title"); p.add_argument("--base-dir", default="."); p.add_argument("--eyecatch")
     p.add_argument("--note-id")
+    p = sub.add_parser("drive-folder"); p.add_argument("folder_dir"); p.add_argument("parent_id")
     args = ap.parse_args()
     try:
+        if args.command == "drive-folder":
+            root = os.path.abspath(args.folder_dir)
+            if not os.path.isdir(root):
+                print(f"エラー: フォルダが見つかりません: {args.folder_dir}", file=sys.stderr)
+                return 1
+            files = []
+            for dp, dns, fns in os.walk(root):
+                dns[:] = [d for d in dns if not d.startswith(".")]
+                for fn in sorted(fns):
+                    if fn.startswith("."):
+                        continue
+                    full = os.path.join(dp, fn)
+                    with open(full, "rb") as f:
+                        files.append({"path": os.path.relpath(full, root).replace(os.sep, "/"),
+                                      "b64": base64.b64encode(f.read()).decode("ascii")})
+            res = _call("/api/nb/drive-folder",
+                        {"parent_id": args.parent_id, "folder": os.path.basename(root), "files": files},
+                        timeout=DRIVE_HTTP_TIMEOUT)
+            print(f"=== Drive アップロード完了（中継経由）: {res.get('folder')} {res.get('uploaded')} ファイル ===",
+                  file=sys.stderr)
+            return 0
         if args.command == "doc-create":
             res = _call("/api/nb/doc", {"action": "create", "title": args.title})
             print(f"{res['id']}\t{res['url']}")

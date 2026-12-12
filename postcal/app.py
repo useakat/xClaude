@@ -816,6 +816,7 @@ routes = [
     Route("/api/nb/jobs/{job_id}", nbapi.get_job),
     Route("/api/nb/doc", relayapi.doc, methods=["POST"]),                  # Google ドキュメント中継（同じトークン）
     Route("/api/nb/note-draft", relayapi.note_draft, methods=["POST"]),    # note 下書き中継（同じトークン）
+    Route("/api/nb/drive-folder", relayapi.drive_folder, methods=["POST"]),  # Drive フォルダ中継（W009 配下のみ・同じトークン）
     Route("/healthz", healthz),
     Mount("/m", StaticFiles(directory=db.MEDIA_DIR), name="media"),       # 公開（Threads が取得）
     Mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static"),
