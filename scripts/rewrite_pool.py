@@ -26,7 +26,7 @@ record : logs/rewrite_records.csv に 1 行追記（使い回し防止・方式�
     無い場合は本文 300 字以上を W001、未満を W003 とみなす（2〜3 月の無記録投稿向け）
 
 出力 JSON（pick）の主なキー:
-  tweet_id, url, date, text, imp, grade, what_id, what_id_source(outputs|length),
+  tweet_id, url, date, text, image_urls, image_count, imp, grade, what_id, what_id_source(outputs|length),
   new_what_id (元 what_id + "r"), rewrite_count (過去のリライト回数), prev_methods, prev_elements,
   method_candidates (この回で使える方式。回数順・未使用のもの), pool (IMP10K|MANUAL)
 認証: sheets_values.py と同じ（GOOGLE_SERVICE_ACCOUNT_KEY または gcp/ の鍵）
@@ -187,12 +187,16 @@ def build_pools(days: int):
             what_id = "W001" if len(text) >= LONG_THRESHOLD else "W003"
             what_src = "length"
         prev = rec_by_id.get(tid, [])
+        # 元投稿の画像（X投稿一覧の「画像URL」列。pbs.twimg.com の公開 URL）。空白・カンマ・改行・; 区切り
+        image_urls = [u for u in re.split(r"[\s,;]+", cell(r, "画像URL").strip()) if u.startswith("http")]
         cands.append({
             "tweet_id": tid,
             "url": f"https://x.com/i/web/status/{tid}",
             "date": d.strftime("%Y-%m-%d %H:%M"),
             "text": text,
             "chars": len(text),
+            "image_urls": image_urls,
+            "image_count": len(image_urls),
             "imp": imp,
             "grade": grade,
             "what_id": what_id,

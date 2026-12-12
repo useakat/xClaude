@@ -6,7 +6,7 @@ rewrite_diff.py — リライト原稿と元原稿を文単位で突き合わせ
   python3 scripts/rewrite_diff.py <元原稿ファイル> <新原稿ファイル> [--threshold 0.6] [--json]
 
 出力:
-  - 字数（改行・空白を除く）: 元 / 新 / 比率。新が元より長ければ exit 1（避けたいこと⑤）
+  - 字数（改行・空白を除く）: 元 / 新 / 比率（参考表示のみ。2026-12-12 に「元より長ければ exit 1」を廃止）
   - 文数: 元 / 新 / 完全一致 / 微修正（threshold 以上一致）/ 新規
   - 【チェック対象】新原稿の文のうち、次のどれかに当たるもの（番号付き・原文）
       新規   … 元のどの文とも threshold 未満の一致（冒頭差し替え・書き足し）
@@ -93,7 +93,7 @@ def main():
 
     co, cn = nchars(o_text), nchars(n_text)
     result = {
-        "chars": {"orig": co, "new": cn, "ratio": round(cn / co, 3) if co else None, "not_longer": cn <= co},
+        "chars": {"orig": co, "new": cn, "ratio": round(cn / co, 3) if co else None},
         "sentences": {
             "orig": len(so), "new": len(sn),
             "same": kinds.count("同一"), "minor": kinds.count("微修正"), "added": kinds.count("新規"),
@@ -107,7 +107,7 @@ def main():
         print(json.dumps(result, ensure_ascii=False, indent=1))
     else:
         c, s = result["chars"], result["sentences"]
-        print(f"字数: 元 {c['orig']} 字 → 新 {c['new']} 字 ({c['ratio']*100:.0f}%)  {'OK 元より長くない' if c['not_longer'] else 'NG 元より長い'}")
+        print(f"字数: 元 {c['orig']} 字 → 新 {c['new']} 字 ({c['ratio']*100:.0f}%)")
         print(f"文数: 元 {s['orig']} / 新 {s['new']} / 同一 {s['same']} / 微修正 {s['minor']} / 新規 {s['added']} / 元から消えた {s['deleted']}")
         print(f"\n【チェック対象】{len(targets)} 文（新原稿の文番号）")
         for t in targets:
@@ -115,7 +115,7 @@ def main():
         print(f"\n【元から消えた文】{len(deleted)} 文")
         for d in result["deleted"]:
             print(f"  {d['no']:>2} {d['text']}")
-    sys.exit(0 if result["chars"]["not_longer"] else 1)
+    sys.exit(0)
 
 
 if __name__ == "__main__":

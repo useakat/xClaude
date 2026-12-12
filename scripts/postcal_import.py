@@ -41,6 +41,8 @@ import re
 import subprocess
 import sys
 import tempfile
+import urllib.request
+import uuid
 from datetime import datetime, timedelta
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -190,6 +192,7 @@ def parse_record(path: str) -> dict | None:
         "replies": replies,
         "note_url": (fm.get("note_url") or "").strip(),
         "threads_enabled": threads_enabled,
+        "image_urls": [u for u in re.split(r"[\s,;]+", (fm.get("images") or "").strip()) if u],
         "path": os.path.relpath(path, ROOT),
     }
 
@@ -340,6 +343,43 @@ def remove_reservation_files(paths: list):
     return set(clean), why
 
 
+# ---------------- 元投稿の画像の引き継ぎ（リライト用・2026-12-12〜）----------------
+# front-matter `images:` に pbs.twimg.com の公開 URL（空白区切り）を書くと、取り込み時にダウンロードして
+# postcal のメディアに添付する。取得できなかった画像は飛ばして log に残す（投稿文の登録は止めない）。
+IMAGE_HOSTS = {"pbs.twimg.com"}
+
+
+def fetch_images(urls: list) -> list:
+    """画像 URL を postcal/data/media/<uuid>.<ext> に保存し、media 要素のリストを返す"""
+    media = []
+    for u in urls[:kinds.MAX_IMAGES]:
+        m = re.fullmatch(r"https://([a-z0-9.\-]+)/[^\s?#]+?(?:\.(png|jpg|jpeg|gif))?(?:\?([^\s#]*))?", u)
+        if not m or m.group(1) not in IMAGE_HOSTS:
+            log(f"⚠ 画像 URL を取り込めません（許可外のホストまたは形式）: {u}")
+            continue
+        ext = m.group(2) or ""
+        if not ext and m.group(3):                       # ?format=jpg&name=orig 形式
+            fm_ = re.search(r"(?:^|&)format=(png|jpg|jpeg|gif)(?:&|$)", m.group(3))
+            ext = fm_.group(1) if fm_ else ""
+        if not ext:
+            log(f"⚠ 画像の拡張子を判定できません: {u}")
+            continue
+        try:
+            with urllib.request.urlopen(u, timeout=30) as r:
+                data = r.read(kinds.IMAGE_EXT[ext] + 1)
+            if not data or len(data) > kinds.IMAGE_EXT[ext]:
+                log(f"⚠ 画像のサイズが不正です（0 または上限超え）: {u}")
+                continue
+            name = f"{uuid.uuid4().hex}.{ext}"
+            os.makedirs(db.MEDIA_DIR, exist_ok=True)
+            with open(os.path.join(db.MEDIA_DIR, name), "wb") as f:
+                f.write(data)
+            media.append({"name": name, "kind": "image", "orig": os.path.basename(u.split("?")[0])})
+        except Exception as e:  # noqa: BLE001
+            log(f"⚠ 画像をダウンロードできませんでした: {u} / {e}")
+    return media
+
+
 # ---------------- メイン ----------------
 
 def upsert(con, rec: dict, state: dict, now: datetime, dry_run: bool, deleted=frozenset()) -> str:
@@ -369,6 +409,21 @@ def upsert(con, rec: dict, state: dict, now: datetime, dry_run: bool, deleted=fr
                 log(f"スキップ #{post['id']}（status={post['status']} のため、ファイルの変更は反映しません / {rec['path']}）")
             return "locked"
         else:  # draft
+            # 元投稿の画像の引き継ぎ（一度だけ。画面で外された画像は戻さない）
+            if rec["image_urls"] and not post["media"] and not st.get("images_done"):
+                if not dry_run:
+                    media = fetch_images(rec["image_urls"])
+                    if media:
+                        db.update(con, post["id"], {
+                            "post_date": post["post_date"], "slot": post["slot"], "kind": post["kind"],
+                            "what_id": post["what_id"], "neta_id": post["neta_id"],
+                            "session_url": post["session_url"], "text": post["text"],
+                            "replies": post["replies"], "media": media,
+                            "threads_enabled": post["threads_enabled"], "note_url": post["note_url"],
+                        })
+                        post = db.get(con, post["id"])   # media は内容ハッシュに含まれないので hash は触らない
+                    st["images_done"] = True
+                log(f"画像を添付 #{post['id']}（{len(rec['image_urls'])} 枚 / {rec['path']}）")
             if st.get("hash") == h:
                 return "skip"
             if post_hash(post) != st.get("hash"):
@@ -403,14 +458,16 @@ def upsert(con, rec: dict, state: dict, now: datetime, dry_run: bool, deleted=fr
         ds, slot = pick_slot(con, rec, now)
         if ds is None:
             return "error"
+    media = fetch_images(rec["image_urls"]) if rec["image_urls"] else []
     post_id = db.create(con, {
         "post_date": ds, "slot": slot, "kind": rec["kind"], "what_id": rec["what_id"], "neta_id": rec["neta_id"],
         "session_url": rec["session_url"],
-        "text": rec["text"], "replies": rec["replies"],
+        "text": rec["text"], "replies": rec["replies"], "media": media,
         "threads_enabled": rec["threads_enabled"], "note_url": rec["note_url"],
         "status": "draft",   # よーんが画面で「投稿予約」を押すまで cron は拾わない
     })
-    state[uid] = {"post_id": post_id, "hash": h, "file": rec["path"], "post_date": ds, "slot": slot}
+    state[uid] = {"post_id": post_id, "hash": h, "file": rec["path"], "post_date": ds, "slot": slot,
+                  "images_done": bool(rec["image_urls"])}
     log(f"下書き登録 #{post_id}（仮枠 {ds} {slot}時 / {rec['kind']}→{rec['what_id']} / {rec['path']}）"
         "→ 画面で確認して「投稿予約」を押すと投稿されます")
     return "created"
