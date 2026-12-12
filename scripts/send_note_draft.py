@@ -139,7 +139,8 @@ def _group_plain_lines(lines: list) -> list:
     """keep_lines 用の前処理。連続する地の文の行を1行にまとめる。
 
     - 空行で区切られたまとまり（連続する地の文の行）を、_BR でつないだ1行にする
-    - 空行が2つ以上続く箇所には _EMPTY の行を置く（note 上で1行ぶんの空きにする）
+    - 空行が2つ以上続く箇所では、前の段落の最後に _BR を足す（段落の最後に空行が1つ入る）。
+      前が見出し・画像などで足せないときだけ、_EMPTY の行（空の段落）を置く
     - 見出し・画像・引用・コードブロック・コメント・水平線は、まとめずにそのまま通す
     """
     def is_block(line: str) -> bool:
@@ -155,16 +156,21 @@ def _group_plain_lines(lines: list) -> list:
     blanks = 0
     in_code = False
 
+    last_plain = False   # out の最後が地の文の段落かどうか
+
     def flush():
+        nonlocal last_plain
         if buf:
             out.append(_BR.join(buf))
             buf.clear()
+            last_plain = True
 
     for line in lines:
         if line.startswith("```"):
             flush()
             in_code = not in_code
             out.append(line)
+            last_plain = False
             blanks = 0
             continue
         if in_code:
@@ -175,11 +181,15 @@ def _group_plain_lines(lines: list) -> list:
             blanks += 1
             continue
         if blanks >= 2 and out:
-            out.append(_EMPTY)
+            if last_plain:
+                out[-1] += _BR          # 前の段落の最後に改行を足す（空の段落は作らない）
+            else:
+                out.append(_EMPTY)      # 前が見出し・画像などのときだけ空の段落で空ける
         blanks = 0
         if is_block(line):
             flush()
             out.append(line)
+            last_plain = False
         else:
             buf.append(line)
     flush()
