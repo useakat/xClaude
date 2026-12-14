@@ -7,6 +7,11 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 
 ---
 
+## 2026-12-14
+
+- **update-x-analytics の DRIVE_UUID typo 修正** — `fetch_x_analytics_csv.py` の `DRIVE_UUID` が実際のMCPサーバー名と不一致（`Google_Drive`→`Google-Drive`）で、Drive呼び出しが失敗していたのを修正。[→報告書](../reports/20261214_update_x_analytics_drive_uuid_fix/)
+- **Xアナリティクス月次CSVリマインドroutineのスケジュール変更＋取込自動化** — 毎月1日09:00→毎週土曜21:00(JST)に変更し、CSV発見時は `update-x-analytics` を自動実行するよう変更（分割アップロード時の取込漏れ再発防止）。[→報告書](../reports/20261214_x_analytics_reminder_weekly_auto_update/)
+
 ## 2026-12-13
 
 - **note 導線ダッシュボードのアセット上限（5000 件）による更新停止を直し、routine に古い CSV の自動掃除を追加** — 毎時 10 ファイルのアップロードが積み重なって上限に達し、更新が止まっていた。使用中の 10 個を除く古い CSV を、差し替えのたびに最大 100 件削除する。12/13 の実行で成功とアセット 10 件を確認。[→報告書](../reports/20261213_note_dashboard_asset_cleanup/)
