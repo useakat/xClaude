@@ -54,6 +54,64 @@ const DAILY_METRICS_CONFIG = {
  * 毎朝実行することを想定
  */
 function recordDailyMetrics() {
+  // 毎朝のトリガーからの実行。リトライ回数をリセットしてから本処理へ（前日の失敗を持ち越さない）
+  PropertiesService.getScriptProperties().deleteProperty(DAILY_METRICS_RETRY_KEY);
+  runDailyMetricsWithRetry_();
+}
+
+// ========================================
+// 失敗時の自動リトライ（2026-12-14）
+// ========================================
+// 12/14 に Google 側の一時エラー（"a server error occurred"、480 秒後）で失敗し、その日の行が
+// 空のまま残った。トリガーは 1 日 1 回なので、失敗すると手で動かすまで再実行されない。
+// 失敗したら 30 分後に再実行するトリガーを作り、最大 3 回まで繰り返す。
+// 限界: 実行時間の上限で強制終了された場合は catch に来ないため、リトライは作られない。
+const DAILY_METRICS_RETRY_KEY = 'DAILY_METRICS_RETRY_COUNT';
+const DAILY_METRICS_RETRY_MAX = 3;
+const DAILY_METRICS_RETRY_DELAY_MIN = 30;
+
+function runDailyMetricsWithRetry_() {
+  try {
+    recordDailyMetricsOnce_();
+    PropertiesService.getScriptProperties().deleteProperty(DAILY_METRICS_RETRY_KEY);
+  } catch (error) {
+    scheduleDailyMetricsRetry_(error);
+    throw error;  // 失敗は実行履歴・失敗通知に残す
+  }
+}
+
+function scheduleDailyMetricsRetry_(error) {
+  const props = PropertiesService.getScriptProperties();
+  const done = Number(props.getProperty(DAILY_METRICS_RETRY_KEY) || 0);
+  if (done >= DAILY_METRICS_RETRY_MAX) {
+    Logger.log(`⚠️ リトライ上限（${DAILY_METRICS_RETRY_MAX} 回）に達したため、再実行は作りません`);
+    return;
+  }
+  props.setProperty(DAILY_METRICS_RETRY_KEY, String(done + 1));
+  ScriptApp.newTrigger('retryDailyMetrics')
+    .timeBased()
+    .after(DAILY_METRICS_RETRY_DELAY_MIN * 60 * 1000)
+    .create();
+  Logger.log(`🔁 ${DAILY_METRICS_RETRY_DELAY_MIN} 分後に再実行します（${done + 1}/${DAILY_METRICS_RETRY_MAX} 回目）。原因: ${error && error.message}`);
+}
+
+/**
+ * リトライ用のエントリ。使い終わったリトライ用トリガーを消してから、本処理を実行する。
+ * 手動実行も可（その場合も、失敗すれば同じ規則で再実行が作られる）。
+ */
+function retryDailyMetrics() {
+  ScriptApp.getProjectTriggers().forEach(trigger => {
+    if (trigger.getHandlerFunction() === 'retryDailyMetrics') {
+      ScriptApp.deleteTrigger(trigger);
+    }
+  });
+  runDailyMetricsWithRetry_();
+}
+
+/**
+ * 日次メトリクス記録の本処理（前日分）。直接は呼ばず、recordDailyMetrics / retryDailyMetrics から使う
+ */
+function recordDailyMetricsOnce_() {
   try {
     Logger.log('\n' + '='.repeat(60));
     Logger.log('日次メトリクス記録開始: ' + new Date());
