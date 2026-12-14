@@ -11,6 +11,7 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 
 - **update-x-analytics の DRIVE_UUID typo 修正** — `fetch_x_analytics_csv.py` の `DRIVE_UUID` が実際のMCPサーバー名と不一致（`Google_Drive`→`Google-Drive`）で、Drive呼び出しが失敗していたのを修正。[→報告書](../reports/20261214_update_x_analytics_drive_uuid_fix/)
 - **Xアナリティクス月次CSVリマインドroutineのスケジュール変更＋取込自動化** — 毎月1日09:00→毎週土曜21:00(JST)に変更し、CSV発見時は `update-x-analytics` を自動実行するよう変更（分割アップロード時の取込漏れ再発防止）。[→報告書](../reports/20261214_x_analytics_reminder_weekly_auto_update/)
+- **日次メトリクス記録（GAS）が失敗したら 30 分後に最大 3 回リトライするようにする** — 12/14 に Google 側の一時エラーで `recordDailyMetrics` が失敗し、日次記録の 12/13 の行が空のまま残った。失敗時にリトライ用のトリガーを自動で作り、毎朝の実行で回数をリセットする。`clasp push` で本番に反映済み。[→報告書](../reports/20261214_gas_daily_metrics_retry/)
 
 ## 2026-12-13
 
