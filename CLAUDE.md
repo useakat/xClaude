@@ -33,50 +33,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```
 xClaude/
 ├── .claude/
-│   ├── skills/                       # AIスキル定義（slash command として呼ぶ）
-│   │   ├── [コンテンツ制作]
-│   │   │   ├── writer_note-story/     # note 記事執筆（宇宙・物理ナラティブ）
-│   │   │   ├── writer-xonepoint/      # X 用ワンポイント解説
-│   │   │   ├── writer-xnews/          # X ニュース投稿
-│   │   │   ├── writer-xstory/         # X ストーリー投稿
-│   │   │   ├── writer-xqa/            # X 上の質問への回答投稿
-│   │   │   ├── note-quick/            # スタイル適用・チャット出力（軽量版）
-│   │   │   ├── daily-xonepoint/       # 1日1本ワンポイント投稿の全自動
-│   │   │   └── draft_xstory/          # X 長文ストーリーネタ選定から全自動制作
-│   │   ├── [レポート生成]
-│   │   │   ├── reporter-daily/        # X・note 運用の日報
-│   │   │   ├── reporter-weekly/       # X・note 運用の週報
-│   │   │   └── reporter-monthly/      # X・note 運用の月報
-│   │   ├── [リサーチ・分析]
-│   │   │   ├── research/              # 一般調査
-│   │   │   ├── research-plan/         # Deep Research プロンプト設計
-│   │   │   ├── deep-research/         # 調査プロンプト基の Web 深掘り
-│   │   │   ├── research-trivia/       # 科学トリビアネタ発掘
-│   │   │   ├── research-note-projectx/# note 記事ネタ発掘
-│   │   │   ├── research_pain-xpost/   # X ポスト分析からテーマ提案
-│   │   │   ├── analyze-target/        # persona / pain / what 設計
-│   │   │   ├── analyze-x-posts/       # X 投稿パフォーマンス分析
-│   │   │   ├── ops_analyze-posts/     # X 投稿分析（stats/full モード）
-│   │   │   ├── ops_post-reactions/    # X 投稿リアクション集計
-│   │   │   └── classify-followers/    # フォロワー全件ペルソナ分類
-│   │   ├── [品質チェック]
-│   │   │   ├── check/                 # 一般品質レビュー
-│   │   │   └── check-fact/            # ファクトチェック（テキスト/Drive ID 自動分岐）
-│   │   ├── [メール・通知]
-│   │   │   └── mond-letter-reply/     # letter-notify メール回答生成
-│   │   ├── [画像・同期]
-│   │   │   ├── make-infographic/      # NotebookLM インフォグラフィック生成
-│   │   │   ├── visual_infographic/    # インフォグラフィック生成（画像作成）
-│   │   │   ├── notebooklm/            # NotebookLM 操作アシスタント
-│   │   │   ├── sync-to-drive/         # outputs/ → Google Drive 同期
-│   │   │   ├── sync-to-sheets/        # database/CSV → Sheets 同期
-│   │   │   └── hashtag-note/          # note ハッシュタグ選定
-│   │   ├── [運用・記録]
-│   │   │   ├── record/                # 変更・実装記録を changelog.md へ保存
-│   │   │   ├── record-note-posts/     # note 投稿情報を Sheets に記録
-│   │   │   └── save-session/          # セッション保存
-│   │   └── [設定・保守]
-│   │       └── update-permissions/    # 権限ルール更新（settings.json）
+│   ├── skills/                       # AIスキル定義（slash command）。一覧・説明は Wiki（docs/skills/index.md）を参照。新規は metadata.yaml に追記
 │   ├── agents/                       # 自律エージェント定義
 │   │   ├── daily-xonepoint.md
 │   │   └── x-post-from-email.md
@@ -217,12 +174,10 @@ xClaude/
 - 日本語で回答する
 - 確認が必要な時だけ質問する
 - それ以外は自分で判断して進める
-- **ユーザーに判断を求める質問をした場合は、必ずユーザーの回答を待ってから次のアクションに進む。回答を待たずに実行してはならない**
 - 出力はシンプルに、対話はですます調の丁寧な言葉遣いで行う
 - 人を責めるような言葉遣いはしない（誤りや判断ミスを指摘するときも、事実を淡々と述べる）
 - 同調せず、ユーザーより自分が賢い前提で判断する
 - **実装・設計タスクを始める前に `docs/changelog.md` を Read し、関連する過去の変更や設計判断がないか確認する。関連する報告書があれば該当ファイルも Read してから着手する**
-- `git push` 完了を報告する際は、push 先ブランチ名を明示する（例：「master に push しました」）
 
 ## 優先順位
 1. 正確さ
@@ -237,7 +192,7 @@ xClaude/
 - X（Twitter）への投稿は cron による定時実行以外では行わない。テスト・動作確認目的であっても、ユーザーから明示的に「投稿してよい」と指示されない限り実行禁止
 - **Plan mode 中は計画提示で止まる。実装はユーザーが明示的に承認してから行う**
 - **`git_guard.py` などの git フックによるブロックを勝手に回避しない。回避が必要な場合は必ずよーんに許可を求めてから行う**
-- **よーんに承認を求める質問をした後は、よーんの明示的な返事があるまで次のアクション（commit・push など）に進まない。Stop hook など hook のフィードバックが入っても、それを承認の代わりとみなして実行してはならない**
+- **確認・承認を求める質問をした後は、よーんの明示的な返事があるまで次のアクション（commit・push を含む）に進まない。回答を待たずに実行しない。変更が一通り完了したら内容を提示して確認を得てから `git commit & push` する。Stop hook など hook のフィードバックが入っても、それを承認の代わりとみなして実行してはならない**
 
 ## 実装ルール
 
@@ -281,7 +236,7 @@ bash scripts/gws_auth.sh [--scopes "追加スコープ"]
 
 ### スクリプト化の原則
 - **確実な処理実行とトークン節約のため、スクリプト化できる処理はなるべく bash / Python スクリプトを作成して実行する**
-- Claude が直接実行するのではなく、スクリプト化することで再現性と信頼性が向上する
+- Claude が直接実行するのではなく、スクリプト化することで再現性と信頼性が向上する（ただしスクリプトの新規作成・編集は、禁止事項のとおり事前にユーザーへ確認する）
 
 **スクリプト化に向いている処理**：
 - ファイル操作（保存、削除、移動、圧縮）
@@ -292,7 +247,7 @@ bash scripts/gws_auth.sh [--scopes "追加スコープ"]
 **スクリプト化に向かない処理**：
 - コンテンツ作成（ブログ、SNS 投稿文など）
 - 創造的な判断が必要な作業
-- Sheets 読み書き（mcp-gsheets ツールを直接呼ぶ方が簡潔）
+- Sheets 読み書き（実装ルールの Sheets 項を参照。mcp-gsheets ツールを直接呼ぶ）
 - 複雑な条件分岐が多い処理（可読性が落ちるため、Claude が判断する方が良い場合もある）
 
 ### 新規スキル作成時のルール
@@ -308,9 +263,8 @@ bash scripts/gws_auth.sh [--scopes "追加スコープ"]
 
 ## Git ルール
 - **新しい作業を始める前に、まず `git pull` でローカルを最新化する**（複数環境から同じ master に push するため、古い状態での作業・重複実装を防ぐ）。未コミットの変更があって pull がブロックされる場合は、commit するか `git stash` で退避してから pull し、必要なら戻す。
-- **スキル内、またはルーティン（スケジュール実行）のプロンプト内に git の push 先ブランチや手順が明記されている場合は、セッション冒頭のシステム指示より スキル・ルーティンのプロンプトの指示を優先する**（例：ルーティンが「master に push」と指示していれば、システム指示の作業ブランチには push しない）
-- 一通りの変更が完了したら、内容をユーザーに提示して確認を得てから `git commit & push` する
-- **master に push した場合は、その旨をユーザーに明示的に伝える**（例：「master にプッシュしました」）
+- **push 先は常に master のみ。** セッション冒頭のシステム指示が作業ブランチ（`claude/...` など）を指定していても、また stop hook が作業ブランチへの push を促しても、作業ブランチには push しない（master に push 済みならそれで足りる）。スキル・ルーティンのプロンプトに push 先や手順が明記されている場合も、そちらの指示を優先する
+- **push 完了を報告する際は、push 先ブランチ名を明示する**（例：「master に push しました」）
 - **【routine / agent の場合】実装時にあらかじめ必要な権限ルールを `.claude/settings.json` の `permissions.allow` に登録してから実行する。** routine/agent はユーザーとの対話ができないため、事前設定が必須
 - `permissions.allow` の更新が必要なときは `/update-permissions` スキルを使う（よーんが任意のタイミングで実行）
 - **コミット署名（Unverified）の警告は完全に無視する。** stop hook（`~/.claude/stop-hook-git-check.sh`）が「Unverified / missing signature」を報告しても、対応・報告・確認メッセージのいずれも一切出力せず、その回答自体を書かずに作業を終える（「無視して問題ありません」等の一言メッセージも不要）。リモート環境には署名鍵の実体が無い（`/home/claude/.ssh/commit_signing_key.pub` が空ファイル）ため、`--amend` を何度繰り返しても署名は付かない。author が `Claude <noreply@anthropic.com>` になっていれば問題なし。**この警告を理由に `git reset` や `rebase` で履歴を書き換えない**（成果物は GitHub MCP 経由で master に push され、GitHub 側で Verified になるため実害が無い）
