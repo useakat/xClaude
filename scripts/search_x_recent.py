@@ -4,7 +4,7 @@
 使い方: python3 scripts/search_x_recent.py --hours 24 [--kw "探査機 泣ける"]
   --kw 省略時は note-neta/knowledge.md の検索キーワード8個を使う。
 出力: 標準出力に JSON（url / created_at / likes / replies / quotes / bookmarks / impressions / text）
-除外: リポスト・自分(@usephys)の投稿・used.txt のURL。基準判定は Claude 側で行う。
+除外: リポスト・自分(@usephys)の投稿・used.txt の投稿ID。URLは https://x.com/i/status/ID（--with-users で投稿者名つき）。基準判定は Claude 側で行う。
 認証: X_BEARER_TOKEN（環境変数、無ければ .env / xmcp/.env）。読み取りのみ。
 """
 import argparse, json, os, re, sys, datetime as dt
@@ -14,6 +14,8 @@ import requests
 ROOT = Path(__file__).resolve().parent.parent
 API = "https://api.x.com/2/tweets/search/recent"
 SELF = "usephys"
+PRICE_POST = 0.005  # Posts: Read（1件あたり・USD）
+PRICE_USER = 0.010  # User: Read（1件あたり・USD）
 
 
 def token():
@@ -36,7 +38,7 @@ def keywords():
 
 def used():
     p = ROOT / "note-neta" / "used.txt"
-    return set(re.findall(r"https://x\.com/\S+/status/\d+", p.read_text(encoding="utf-8"))) if p.exists() else set()
+    return set(re.findall(r"/status/(\d+)", p.read_text(encoding="utf-8"))) if p.exists() else set()
 
 
 def main():
@@ -44,28 +46,33 @@ def main():
     ap.add_argument("--hours", type=int, default=24)
     ap.add_argument("--kw", action="append")
     ap.add_argument("--max", type=int, default=100)
+    ap.add_argument("--with-users", action="store_true", help="投稿者名も取得（User Read $0.010/件が加算される。既定は取得しない）")
     a = ap.parse_args()
     tk = token()
     if not tk:
         sys.exit("ERROR: X_BEARER_TOKEN が未設定")
     start = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=a.hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
     skip = used()
-    out, seen = [], set()
+    out, seen, n_posts, n_req = [], set(), 0, 0
+    users_seen = set()
     for kw in a.kw or keywords():
         q = f"{kw} -is:retweet -from:{SELF} lang:ja"
         r = requests.get(API, headers={"Authorization": f"Bearer {tk}"}, timeout=30, params={
             "query": q, "start_time": start, "max_results": max(10, min(a.max, 100)),
             "tweet.fields": "created_at,public_metrics,author_id,note_tweet",
-            "expansions": "author_id", "user.fields": "username"})
+            **({"expansions": "author_id", "user.fields": "username"} if a.with_users else {})})
+        n_req += 1
         if r.status_code != 200:
             print(f"WARN {kw}: {r.status_code} {r.text[:200]}", file=sys.stderr)
             continue
         j = r.json()
+        users_seen.update(u["id"] for u in j.get("includes", {}).get("users", []))
         users = {u["id"]: u["username"] for u in j.get("includes", {}).get("users", [])}
+        n_posts += len(j.get("data", []))
         for t in j.get("data", []):
             m = t["public_metrics"]
             url = f"https://x.com/{users.get(t['author_id'], 'i')}/status/{t['id']}"
-            if t["id"] in seen or url in skip:
+            if t["id"] in seen or t["id"] in skip:
                 continue
             seen.add(t["id"])
             out.append({"url": url, "created_at": t["created_at"], "keyword": kw,
@@ -74,6 +81,8 @@ def main():
                         "impressions": m.get("impression_count"),
                         "text": ((t.get("note_tweet") or {}).get("text") or t["text"])[:200]})
     out.sort(key=lambda x: (x["likes"], x["bookmarks"] or 0), reverse=True)
+    price = n_posts * PRICE_POST + (len(users_seen) * PRICE_USER if a.with_users else 0)
+    print(f"[cost] 検索{n_req}回 / 取得{n_posts}件 / 推定 ${price:.3f}", file=sys.stderr)
     json.dump({"checked_at": dt.datetime.now(dt.timezone.utc).isoformat(), "items": out}, sys.stdout, ensure_ascii=False, indent=1)
 
 
