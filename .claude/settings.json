@@ -106,7 +106,9 @@
       "Bash(python3 *scripts/note_article_daily.py*)",
       "Bash(python3 *scripts/note_funnel_export.py*)",
       "Bash(python3 *scripts/note_funnel_measures.py*)",
-      "Bash(python3 *scripts/note_gql.py*)"
+      "Bash(python3 *scripts/note_gql.py*)",
+      "Bash(python3 *scripts/search_x_recent.py*)",
+      "Bash(git push*)"
     ]
   },
   "hooks": {
