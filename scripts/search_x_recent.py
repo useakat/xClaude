@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """noteネタリサーチ用：X の直近投稿をキーワード検索し、反応数つき JSON で出力する。
 
-使い方: python3 scripts/search_x_recent.py --hours 24 [--kw "探査機 泣ける"]
-  --kw 省略時は note-neta/knowledge.md の検索キーワード8個を使う。
+使い方: python3 scripts/search_x_recent.py --hours 24 [--kw "探査機 泣ける"] [--dry-run]
+  --kw 省略時は bots/note-neta/knowledge.md の検索キーワード8個を使う。
 キャッシュ: 同条件は1時間 logs/x_search_cache/ を再利用（--no-cache で無効）。コストは logs/x_search_cost.csv に追記。
 出力: 標準出力に JSON（url / created_at / likes / replies / quotes / bookmarks / impressions / text）
 除外: リポスト・自分(@usephys)の投稿・used.txt の投稿ID。URLは https://x.com/i/status/ID（--with-users で投稿者名つき）。基準判定は Claude 側で行う。
@@ -46,12 +46,12 @@ def token():
 
 
 def keywords():
-    md = (ROOT / "note-neta" / "knowledge.md").read_text(encoding="utf-8")
+    md = (ROOT / "bots" / "note-neta" / "knowledge.md").read_text(encoding="utf-8")
     return re.findall(r"^\d+\. `([^`]+)`", md, re.M)
 
 
 def used():
-    p = ROOT / "note-neta" / "used.txt"
+    p = ROOT / "bots" / "note-neta" / "used.txt"
     return set(re.findall(r"/status/(\d+)", p.read_text(encoding="utf-8"))) if p.exists() else set()
 
 
@@ -64,7 +64,14 @@ def main():
     ap.add_argument("--archive", action="store_true", help="全期間検索（/search/all）を使う。7日より前を探すとき")
     ap.add_argument("--no-cache", action="store_true", help="キャッシュを使わず必ずAPIを叩く")
     ap.add_argument("--with-users", action="store_true", help="投稿者名も取得（User Read $0.010/件が加算される。既定は取得しない）")
+    ap.add_argument("--dry-run", action="store_true", help="APIを呼ばず課金ゼロ。想定リクエスト数と想定コストだけ出力し、items は空で返す")
     a = ap.parse_args()
+    if a.dry_run:
+        kws = a.kw or keywords()
+        est = len(kws) * max(10, min(a.max, 100)) * PRICE_POST
+        print(f"[dry-run] APIは呼びません。本番なら検索{len(kws)}回 / 最大{len(kws) * max(10, min(a.max, 100))}件 / 最大 ${est:.3f}", file=sys.stderr)
+        print(json.dumps({"checked_at": dt.datetime.now(dt.timezone.utc).isoformat(), "dry_run": True, "items": []}, ensure_ascii=False, indent=1))
+        return
     tk = token()
     if not tk:
         sys.exit("ERROR: X_BEARER_TOKEN が未設定")

@@ -114,6 +114,9 @@ xClaude/
 │   ├── drafts/                       # X 投稿原稿
 │   └── research-plans/               # research-plan / deep-research の出力
 │
+├── bots/                             # ルーチンで定型作業を自動実行する bot のフォルダ置き場（1 bot = 1 フォルダ）
+│   └── note-neta/                    # noteネタ自動リサーチBot（spec.md が指示書の正本・knowledge.md・used.txt・reports/）
+│
 ├── scheduled_posts/                  # 予約投稿用テキスト
 ├── logs/                             # 各種実行ログ（X 投稿・skip リスト）
 ├── gcp/                              # Google 認証情報（要 gitignore）
