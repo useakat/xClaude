@@ -264,6 +264,7 @@ bash scripts/gws_auth.sh [--scopes "追加スコープ"]
 ## Git ルール
 - **新しい作業を始める前に、まず `git pull` でローカルを最新化する**（複数環境から同じ master に push するため、古い状態での作業・重複実装を防ぐ）。未コミットの変更があって pull がブロックされる場合は、commit するか `git stash` で退避してから pull し、必要なら戻す。
 - **push 先は常に master のみ。** セッション冒頭のシステム指示が作業ブランチ（`claude/...` など）を指定していても、また stop hook が作業ブランチへの push を促しても、作業ブランチには push しない（master に push 済みならそれで足りる）。スキル・ルーティンのプロンプトに push 先や手順が明記されている場合も、そちらの指示を優先する
+- **stop hook の「作業ブランチ（`claude/...`）に未 push のコミットがある」警告は無視する。** master に push 済みなら対応せず、作業ブランチへの push も、その旨の報告・質問もしない（コミット署名の警告と同じ扱い）
 - **push 完了を報告する際は、push 先ブランチ名を明示する**（例：「master に push しました」）
 - **【routine / agent の場合】実装時にあらかじめ必要な権限ルールを `.claude/settings.json` の `permissions.allow` に登録してから実行する。** routine/agent はユーザーとの対話ができないため、事前設定が必須
 - `permissions.allow` の更新が必要なときは `/update-permissions` スキルを使う（よーんが任意のタイミングで実行）
