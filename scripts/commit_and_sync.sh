@@ -1,5 +1,5 @@
 #!/bin/bash
-# Commit changes locally (push is handled via GitHub MCP)
+# Commit changes locally (push is done separately via git push origin HEAD:master)
 #
 # Usage:
 #   bash scripts/commit_and_sync.sh "commit message" <path> [<path>...]   # 対象限定（推奨）
@@ -71,4 +71,4 @@ else
 Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
 fi
 
-echo "✓ コミット完了（push は GitHub MCP で行う）"
+echo "✓ コミット完了（push は git push origin HEAD:master で行う）"
