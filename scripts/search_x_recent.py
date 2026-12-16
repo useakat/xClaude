@@ -3,11 +3,12 @@
 
 使い方: python3 scripts/search_x_recent.py --hours 24 [--kw "探査機 泣ける"]
   --kw 省略時は note-neta/knowledge.md の検索キーワード8個を使う。
+キャッシュ: 同条件は1時間 logs/x_search_cache/ を再利用（--no-cache で無効）。コストは logs/x_search_cost.csv に追記。
 出力: 標準出力に JSON（url / created_at / likes / replies / quotes / bookmarks / impressions / text）
 除外: リポスト・自分(@usephys)の投稿・used.txt の投稿ID。URLは https://x.com/i/status/ID（--with-users で投稿者名つき）。基準判定は Claude 側で行う。
 認証: X_BEARER_TOKEN（環境変数、無ければ .env / xmcp/.env）。読み取りのみ。
 """
-import argparse, json, os, re, sys, datetime as dt
+import argparse, hashlib, json, os, re, sys, time, datetime as dt
 from pathlib import Path
 import requests
 
@@ -16,6 +17,19 @@ API = "https://api.x.com/2/tweets/search/recent"
 SELF = "usephys"
 PRICE_POST = 0.005  # Posts: Read（1件あたり・USD）
 PRICE_USER = 0.010  # User: Read（1件あたり・USD）
+CACHE_DIR = ROOT / "logs" / "x_search_cache"
+COST_LOG = ROOT / "logs" / "x_search_cost.csv"
+CACHE_TTL = 3600  # 秒。同条件の再実行はこの間キャッシュを返す（API課金なし）
+
+
+def log_cost(a, kws, n_req, n_posts, price, cached):
+    new = not COST_LOG.exists()
+    COST_LOG.parent.mkdir(exist_ok=True)
+    with COST_LOG.open("a", encoding="utf-8") as f:
+        if new:
+            f.write("datetime_utc,range,keywords,requests,posts,usd,cached\n")
+        rng = f"{a.days}d" if a.days else f"{a.hours}h"
+        f.write(f"{dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')},{rng},\"{'|'.join(kws)}\",{n_req},{n_posts},{price:.3f},{int(cached)}\n")
 
 
 def token():
@@ -48,16 +62,25 @@ def main():
     ap.add_argument("--max", type=int, default=100)
     ap.add_argument("--days", type=int, help="日数で指定（--hours より優先。7日超は --archive 必須）")
     ap.add_argument("--archive", action="store_true", help="全期間検索（/search/all）を使う。7日より前を探すとき")
+    ap.add_argument("--no-cache", action="store_true", help="キャッシュを使わず必ずAPIを叩く")
     ap.add_argument("--with-users", action="store_true", help="投稿者名も取得（User Read $0.010/件が加算される。既定は取得しない）")
     a = ap.parse_args()
     tk = token()
     if not tk:
         sys.exit("ERROR: X_BEARER_TOKEN が未設定")
     start = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=a.days * 24 if a.days else a.hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    kws = a.kw or keywords()
+    key = hashlib.md5(json.dumps([kws, a.hours, a.days, a.archive, a.with_users, a.max], ensure_ascii=False).encode()).hexdigest()[:12]
+    cf = CACHE_DIR / f"{key}.json"
+    if not a.no_cache and cf.exists() and time.time() - cf.stat().st_mtime < CACHE_TTL:
+        print("[cost] キャッシュ使用 / 追加課金 $0.000", file=sys.stderr)
+        log_cost(a, kws, 0, 0, 0.0, True)
+        sys.stdout.write(cf.read_text(encoding="utf-8"))
+        return
     skip = used()
     out, seen, n_posts, n_req = [], set(), 0, 0
     users_seen = set()
-    for kw in a.kw or keywords():
+    for kw in kws:
         q = f"{kw} -is:retweet -from:{SELF} lang:ja"
         r = requests.get(API.replace("/recent", "/all") if a.archive else API, headers={"Authorization": f"Bearer {tk}"}, timeout=30, params={
             "query": q, "start_time": start, "max_results": max(10, min(a.max, 100)),
@@ -85,7 +108,11 @@ def main():
     out.sort(key=lambda x: (x["likes"], x["bookmarks"] or 0), reverse=True)
     price = n_posts * PRICE_POST + (len(users_seen) * PRICE_USER if a.with_users else 0)
     print(f"[cost] 検索{n_req}回 / 取得{n_posts}件 / 推定 ${price:.3f}", file=sys.stderr)
-    json.dump({"checked_at": dt.datetime.now(dt.timezone.utc).isoformat(), "items": out}, sys.stdout, ensure_ascii=False, indent=1)
+    log_cost(a, kws, n_req, n_posts, price, False)
+    body = json.dumps({"checked_at": dt.datetime.now(dt.timezone.utc).isoformat(), "items": out}, ensure_ascii=False, indent=1)
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cf.write_text(body, encoding="utf-8")
+    sys.stdout.write(body)
 
 
 if __name__ == "__main__":

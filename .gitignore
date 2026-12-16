@@ -65,3 +65,4 @@ logs/imp_timeline/
 # vim スワップファイル（.env.swp に実キーが入っていた事故の再発防止）
 *.swp
 *.swo
+logs/x_search_cache/
