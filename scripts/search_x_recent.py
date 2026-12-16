@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""noteネタリサーチ用：X の直近投稿をキーワード検索し、反応数つき JSON で出力する。
+
+使い方: python3 scripts/search_x_recent.py --hours 24 [--kw "探査機 泣ける"]
+  --kw 省略時は note-neta/knowledge.md の検索キーワード8個を使う。
+出力: 標準出力に JSON（url / created_at / likes / replies / quotes / bookmarks / impressions / text）
+除外: リポスト・自分(@usephys)の投稿・used.txt のURL。基準判定は Claude 側で行う。
+認証: X_BEARER_TOKEN（環境変数、無ければ .env / xmcp/.env）。読み取りのみ。
+"""
+import argparse, json, os, re, sys, datetime as dt
+from pathlib import Path
+import requests
+
+ROOT = Path(__file__).resolve().parent.parent
+API = "https://api.x.com/2/tweets/search/recent"
+SELF = "usephys"
+
+
+def token():
+    t = os.getenv("X_BEARER_TOKEN", "").strip()
+    if t:
+        return t
+    for p in (ROOT / ".env", ROOT / "xmcp" / ".env"):
+        if p.exists():
+            for line in p.read_text(encoding="utf-8").splitlines():
+                m = re.match(r"\s*X_BEARER_TOKEN\s*=\s*(.*)", line)
+                if m and m.group(1).strip().strip("\"'"):
+                    return m.group(1).strip().strip("\"'")
+    return ""
+
+
+def keywords():
+    md = (ROOT / "note-neta" / "knowledge.md").read_text(encoding="utf-8")
+    return re.findall(r"^\d+\. `([^`]+)`", md, re.M)
+
+
+def used():
+    p = ROOT / "note-neta" / "used.txt"
+    return set(re.findall(r"https://x\.com/\S+/status/\d+", p.read_text(encoding="utf-8"))) if p.exists() else set()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--hours", type=int, default=24)
+    ap.add_argument("--kw", action="append")
+    ap.add_argument("--max", type=int, default=100)
+    a = ap.parse_args()
+    tk = token()
+    if not tk:
+        sys.exit("ERROR: X_BEARER_TOKEN が未設定")
+    start = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=a.hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    skip = used()
+    out, seen = [], set()
+    for kw in a.kw or keywords():
+        q = f"{kw} -is:retweet -from:{SELF} lang:ja"
+        r = requests.get(API, headers={"Authorization": f"Bearer {tk}"}, timeout=30, params={
+            "query": q, "start_time": start, "max_results": max(10, min(a.max, 100)),
+            "tweet.fields": "created_at,public_metrics,author_id,note_tweet",
+            "expansions": "author_id", "user.fields": "username"})
+        if r.status_code != 200:
+            print(f"WARN {kw}: {r.status_code} {r.text[:200]}", file=sys.stderr)
+            continue
+        j = r.json()
+        users = {u["id"]: u["username"] for u in j.get("includes", {}).get("users", [])}
+        for t in j.get("data", []):
+            m = t["public_metrics"]
+            url = f"https://x.com/{users.get(t['author_id'], 'i')}/status/{t['id']}"
+            if t["id"] in seen or url in skip:
+                continue
+            seen.add(t["id"])
+            out.append({"url": url, "created_at": t["created_at"], "keyword": kw,
+                        "likes": m["like_count"], "replies": m["reply_count"],
+                        "quotes": m["quote_count"], "bookmarks": m.get("bookmark_count"),
+                        "impressions": m.get("impression_count"),
+                        "text": ((t.get("note_tweet") or {}).get("text") or t["text"])[:200]})
+    out.sort(key=lambda x: (x["likes"], x["bookmarks"] or 0), reverse=True)
+    json.dump({"checked_at": dt.datetime.now(dt.timezone.utc).isoformat(), "items": out}, sys.stdout, ensure_ascii=False, indent=1)
+
+
+if __name__ == "__main__":
+    main()
