@@ -7,6 +7,11 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 
 ---
 
+## 2026-12-17
+
+- **noteネタBot を bots/note-neta に移設し spec.md を指示書の正本に** — X dry-run・知恵袋/YouTube 補助ソース化・ルーチンは spec.md を読む2行に。[→報告書](../reports/20261217_note_neta_bot_bots_migration/)
+- **CLAUDE.md のルール整理（重複統合・スキル一覧削除・push 先は master のみ）** — 待機・push 先・Sheets の重複を統合。[→報告書](../reports/20261217_claude_md_rules_cleanup/)
+
 ## 2026-12-14
 
 - **update-x-analytics の DRIVE_UUID typo 修正** — `fetch_x_analytics_csv.py` の `DRIVE_UUID` が実際のMCPサーバー名と不一致（`Google_Drive`→`Google-Drive`）で、Drive呼び出しが失敗していたのを修正。[→報告書](../reports/20261214_update_x_analytics_drive_uuid_fix/)
