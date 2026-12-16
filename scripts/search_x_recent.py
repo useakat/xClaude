@@ -46,18 +46,20 @@ def main():
     ap.add_argument("--hours", type=int, default=24)
     ap.add_argument("--kw", action="append")
     ap.add_argument("--max", type=int, default=100)
+    ap.add_argument("--days", type=int, help="日数で指定（--hours より優先。7日超は --archive 必須）")
+    ap.add_argument("--archive", action="store_true", help="全期間検索（/search/all）を使う。7日より前を探すとき")
     ap.add_argument("--with-users", action="store_true", help="投稿者名も取得（User Read $0.010/件が加算される。既定は取得しない）")
     a = ap.parse_args()
     tk = token()
     if not tk:
         sys.exit("ERROR: X_BEARER_TOKEN が未設定")
-    start = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=a.hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    start = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=a.days * 24 if a.days else a.hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
     skip = used()
     out, seen, n_posts, n_req = [], set(), 0, 0
     users_seen = set()
     for kw in a.kw or keywords():
         q = f"{kw} -is:retweet -from:{SELF} lang:ja"
-        r = requests.get(API, headers={"Authorization": f"Bearer {tk}"}, timeout=30, params={
+        r = requests.get(API.replace("/recent", "/all") if a.archive else API, headers={"Authorization": f"Bearer {tk}"}, timeout=30, params={
             "query": q, "start_time": start, "max_results": max(10, min(a.max, 100)),
             "tweet.fields": "created_at,public_metrics,author_id,note_tweet",
             **({"expansions": "author_id", "user.fields": "username"} if a.with_users else {})})
