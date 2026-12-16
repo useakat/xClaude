@@ -473,7 +473,7 @@ outputs でプロジェクト ID が付いた X 投稿を「同プロジェク�
 
 ---
 
-# STEP 11: Git コミット & GitHub MCP プッシュ
+# STEP 11: Git コミット & master プッシュ
 
 **11-1. ローカルコミット**
 
@@ -487,15 +487,16 @@ bash $(git -C /root/xClaude rev-parse --show-toplevel)/scripts/commit_and_sync.s
 
 - **対象パスを必ず渡す。** 省略すると `git add -A` にフォールバックし、他セッションの未コミット作業を巻き込む（2026-08-14 に `/record` で実際に発生）。
 
-**11-2. GitHub MCP で master にプッシュ**
+**11-2. git push で master にプッシュ**
 
-`git diff HEAD~1 --name-only` で変更ファイル一覧を取得し、各ファイルを Read ツールで読み込む。その後 `mcp__github__push_files` ツールで master に直接プッシュする：
+GitHub MCP（`mcp__github__push_files`）と `gh api` の書き込みは、リモート環境では使えない（MCP が無く、プロキシが `gh api` の書き込みを拒否する。2026-12-17 判明）。通常の `git push` で master に直接プッシュする：
 
-- owner: `useakat`
-- repo: `xClaude`
-- branch: `master`
-- files: 変更ファイルの path と content のリスト
-- message: `report(daily): [DATE_JP]の日報を追加`
+```bash
+git push origin HEAD:master
+```
+
+- 拒否された場合は `git fetch origin master && git rebase origin/master` のあと1回だけ再試行する
+- 作業ブランチへの push は不要（行わない）
 
 ---
 
