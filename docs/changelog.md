@@ -24,6 +24,7 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 - **宇宙ダイジェストを bots/space-digest に移設し、md 版レポートを保存・push** — 旧スキルを spec.md に、メール送信後に reports/YYYY-MM-DD.md だけを master に push。[→報告書](../reports/20261217_space_digest_bots_migration/)
 - **note企画Bot を output企画Bot（届け方の判断）と note構成Bot（有料 note の設計図）に分割** — 悩みごとに届け方を決める表と共通ルール（X長文か note かはテーマで、無料か有料かは有料に耐える中身かで決める）。[→報告書](../reports/20261217_output_plan_note_structure_split/)
 - **postcal にタスク管理（カンバン）の画面と API を追加** — `/tasks` に「やる／進行中／待ち／完了」の 4 列のボードを作り、`/api/nb/tasks` と `scripts/postcal_task.py` で Claude のセッションや routine からも追加・更新できる（`uid` で重複を防ぐ。削除は画面からだけ）。予約機能のコードは変えていない。[→報告書](../reports/20261217_postcal_task_kanban/)
+- **output企画Bot の判断ルールを改定（声と解釈を分ける・保留の追加・直近7日分をネタごとに判断）** — 初回実行でのよーんの修正を反映。感想だけの声は保留、声の出所を明記、同じネタの悩みを束ねる、計画書に書かないものを定めた。[→報告書](../reports/20261217_output_plan_rules_revision/)
 
 ## 2026-12-14
 
