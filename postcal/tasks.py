@@ -44,7 +44,7 @@ templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
 
 STATUS = {"todo": "やる", "doing": "進行中", "waiting": "待ち", "done": "完了"}
 PROJECTS = {
-    "W001": "X 長文", "W002": "note（有料）", "W003": "ワンポイント", "W007": "販促", "W009": "note（ライト）",
+    "W001": "X 長文", "W002": "有料 note", "W003": "ワンポイント", "W007": "販促", "W009": "ライト note",
     "z01": "短文", "rewrite": "リライト", "infra": "インフラ", "other": "その他",
 }
 DONE_DAYS = 14           # 完了の列に出す日数
@@ -54,6 +54,7 @@ MAX_NOTE = 4_000
 MAX_OPEN = 500           # 未完了タスクの上限（API からの追加だけ検査する）
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 PROJECT_RE = re.compile(r"^[A-Za-z0-9_-]{1,20}$")
+PROJECT_NO_RE = re.compile(r"^[A-Za-z]\d+$")   # プロジェクト番号の形（W001・z01）
 UID_RE = re.compile(r"^[A-Za-z0-9._:\-\[\]]{1,120}$")
 SOURCE_RE = re.compile(r"^[^\x00-\x1f]{1,60}$")
 SESSION_URL_RE = re.compile(r"^https://claude\.ai/code/[A-Za-z0-9_\-/]{1,120}$")
@@ -207,6 +208,11 @@ def _project_options(tasks_all, current: str = ""):
     return opts
 
 
+def _select_labels(projects: dict) -> dict:
+    """プルダウン用の表示名。プロジェクト番号（W001・z01 など）は「X 長文（W001）」のように併記する"""
+    return {k: (f"{l}（{k}）" if PROJECT_NO_RE.match(k) and l != k else l) for k, l in projects.items()}
+
+
 def _decorate(t: dict, today: str, projects: dict) -> dict:
     t["project_label"] = projects.get(t["project"], t["project"])
     t["overdue"] = bool(t["due_date"]) and t["due_date"] < today and t["status"] != "done"
@@ -228,7 +234,8 @@ async def board(request: Request):
     for i, k in enumerate(keys):
         columns.append({"key": k, "label": STATUS[k], "tasks": [t for t in rows if t["status"] == k],
                         "prev": keys[i - 1] if i > 0 else "", "next": keys[i + 1] if i < len(keys) - 1 else ""})
-    ctx = {"request": request, "columns": columns, "status": STATUS, "projects": projects, "project": project,
+    ctx = {"request": request, "columns": columns, "status": STATUS, "projects": _select_labels(projects),
+           "project": project,
            "done_days": DONE_DAYS, "msg": request.query_params.get("msg", "")}
     return templates.TemplateResponse(request, "tasks.html", ctx)
 
@@ -245,7 +252,7 @@ def _form(request: Request, task: dict, errors=(), status_code: int = 200):
     finally:
         con.close()
     ctx = {"request": request, "task": task, "status": STATUS, "errors": list(errors),
-           "projects": _project_options(everything, task.get("project") or ""),
+           "projects": _select_labels(_project_options(everything, task.get("project") or "")),
            "msg": request.query_params.get("msg", "")}
     return templates.TemplateResponse(request, "task_form.html", ctx, status_code=status_code)
 
