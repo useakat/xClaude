@@ -20,6 +20,8 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 - **提供できる価値（`value.md`）を新設（価値の源を「よーんが語るから意味がある」状態に置き、届けるものの型を6つに整理）** — X 反応 13投稿・2,125件と note 購入33件を根拠に、情報は AI でも手に入る前提で、価値の源（語り手の熱と視点・共有の場・名前を出した責任）と型（知らせる・覆す・深掘り×2・親しませる・想像させる）をまとめた。`plan.md` には未反映。[→報告書](../reports/20261217_value_md/)
 - **reporter-daily の master への push を GitHub MCP から git push に変更** — リモート環境では GitHub MCP が無く `gh api` の書き込みも拒否されるため。`commit_and_sync.sh` の案内も更新。[→報告書](../reports/20261217_reporter_daily_git_push/)
 - **noteネタBot のレポートを note企画Bot の入力向けに改善** — 反応を記号で全部・悩みごとに確認時刻、テーマ台帳 themes.csv を新設、読者の手がかりと価値の型を追加。[→報告書](../reports/20261217_note_neta_report_for_planning_bot/)
+- **note企画・構成Bot を新設（bots/note-plan・毎週金曜 20:30 のクラウド定期実行）** — noteネタBot のレポートと value.md から有料noteの企画3案を比較。定期実行は1回目まで、設計図は案を選んで別セッションで。[→報告書](../reports/20261217_note_plan_bot/)
+- **宇宙ダイジェストを bots/space-digest に移設し、md 版レポートを保存・push** — 旧スキルを spec.md に、メール送信後に reports/YYYY-MM-DD.md だけを master に push。[→報告書](../reports/20261217_space_digest_bots_migration/)
 
 ## 2026-12-14
 
