@@ -19,6 +19,7 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 - **noteネタBot のレポート形式を端的に（出典欄の追加・1悩み5行まで）** — 悩みごとに元の動画・記事・質問を示し、悩み・声・出典・種・URL の5行に圧縮。[→報告書](../reports/20261217_note_neta_report_format_compact/)
 - **提供できる価値（`value.md`）を新設（価値の源を「よーんが語るから意味がある」状態に置き、届けるものの型を6つに整理）** — X 反応 13投稿・2,125件と note 購入33件を根拠に、情報は AI でも手に入る前提で、価値の源（語り手の熱と視点・共有の場・名前を出した責任）と型（知らせる・覆す・深掘り×2・親しませる・想像させる）をまとめた。`plan.md` には未反映。[→報告書](../reports/20261217_value_md/)
 - **reporter-daily の master への push を GitHub MCP から git push に変更** — リモート環境では GitHub MCP が無く `gh api` の書き込みも拒否されるため。`commit_and_sync.sh` の案内も更新。[→報告書](../reports/20261217_reporter_daily_git_push/)
+- **noteネタBot のレポートを note企画Bot の入力向けに改善** — 反応を記号で全部・悩みごとに確認時刻、テーマ台帳 themes.csv を新設、読者の手がかりと価値の型を追加。[→報告書](../reports/20261217_note_neta_report_for_planning_bot/)
 
 ## 2026-12-14
 
