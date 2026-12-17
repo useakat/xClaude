@@ -16,6 +16,7 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 - **CLAUDE.md に stop hook 関連のルールを追記** — 作業ブランチの未 push 警告は無視、hook 再起動時は質問を繰り返さず「^^」のみ。[→報告書](../reports/20261217_claude_md_stop_hook_rules/)
 - **noteネタBot の専用ファイルを bots/note-neta 配下に集約（ログ・検索スクリプト）** — ログと検索スクリプト5本を移動し、終了時の commit 対象にログを追加。[→報告書](../reports/20261217_note_neta_bot_files_consolidation/)
 - **noteネタBot に型D「満足（隠れた需要）」を追加** — 反応は大きいのに疑問が出ないネタの、満足の根拠と推測した隠れた需要をレポートに残す。[→報告書](../reports/20261217_note_neta_type_d_hidden_demand/)
+- **noteネタBot のレポート形式を端的に（出典欄の追加・1悩み5行まで）** — 悩みごとに元の動画・記事・質問を示し、悩み・声・出典・種・URL の5行に圧縮。[→報告書](../reports/20261217_note_neta_report_format_compact/)
 
 ## 2026-12-14
 
