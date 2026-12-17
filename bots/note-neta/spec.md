@@ -64,7 +64,7 @@
 ## 重複を防ぐ
 - used.txt にあるURLは二度と使わない。
 - 過去7日のレポートと同じ悩み（同じ声・同じ動画/記事）は出さない。ただし新しく大きな反応が出ている場合だけ「再浮上」と明記して出してよい。
-- 同じテーマでも、新しい声（未使用のURL）なら別の悩みとして出してよい。見出しにテーマと出現回数を書く（note企画Botは、何度も出るテーマを需要が強いと判断するため）。
+- 同じテーマでも、新しい声（未使用のURL）なら別の悩みとして出してよい。見出しにテーマと出現回数を書く（output企画Botは、何度も出るテーマを需要が強いと判断するため）。
 - テーマは themes.csv の既存テーマに寄せる。合わなければ新しいテーマを作る。テーマ名は「#」付きの短い名詞句（例：#遠隔で直す・動かし続ける）。
 
 ## 守ること
@@ -82,7 +82,7 @@
 3. レポート・used.txt・themes.csv と、ログ（bots/note-neta/logs/x_search_cost.csv・bots/note-neta/logs/youtube_quota.csv）を git add して commit し、master に push する（`git add bots/note-neta/reports bots/note-neta/used.txt bots/note-neta/themes.csv bots/note-neta/logs`）。それ以外のファイルは含めない。push しないと実行環境の破棄で消える。push したら「master に push しました」と明記する。
 4. レポートを完了報告の本文に全文貼る。
 
-## レポート形式（次の「note企画Bot」の入力になる。1つの悩みは7行まで、各行1行）
+## レポート形式（次の「output企画Bot」の入力になる。1つの悩みは7行まで、各行1行）
 ■ YYYY年MM月DD日 noteネタレポート
 ■ 検索コスト：X（dry-run／当日分）／YouTube（今回・本日計／無料枠 10,000）／他は課金なし
 ■ 今週の探査ネタ：ネタ名（反応の代表値）を「／」区切りで1行
