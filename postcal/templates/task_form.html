@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ 'タスク #' ~ task.id if task.id else '新規タスク' }} — postcal{% endblock %}
+{% block body %}
+{% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+<div class="month-nav"><h1>{{ 'タスク #' ~ task.id if task.id else '新規タスク' }}</h1><a href="/tasks">‹ ボード</a></div>
+{% if errors %}<div class="errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+
+<form method="post" action="{{ '/tasks/' ~ task.id if task.id else '/tasks' }}" class="postform">
+  <label>件名 <input type="text" name="title" value="{{ task.title }}" required maxlength="200" class="wide"></label>
+  <div class="row">
+    <label>状態
+      <select name="status">{% for k, l in status.items() %}<option value="{{ k }}" {% if task.status == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    </label>
+    <label>プロジェクト
+      <select name="project">{% for k, l in projects.items() %}<option value="{{ k }}" {% if task.project == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    </label>
+    <label>期限 <small>（任意）</small> <input type="date" name="due_date" value="{{ task.due_date }}"></label>
+  </div>
+  <label>メモ
+    <textarea name="body" rows="10">{{ task.body }}</textarea>
+  </label>
+  <fieldset>
+    <legend>紐付け <small>（任意）</small></legend>
+    <div class="row">
+      <label>予約の番号 <input type="text" name="post_id" inputmode="numeric" value="{{ task.post_id or '' }}"></label>
+      <label>メモの番号 <input type="text" name="memo_id" inputmode="numeric" value="{{ task.memo_id or '' }}"></label>
+    </div>
+    <label>Claude のセッション <input type="url" name="session_url" value="{{ task.session_url }}" placeholder="https://claude.ai/code/session_…"></label>
+    <label>リンク <input type="url" name="url" value="{{ task.url }}" placeholder="https://…"></label>
+  </fieldset>
+  <div class="actions">
+    <button type="submit" class="btn primary">保存</button>
+    <a class="btn" href="/tasks">戻る</a>
+  </div>
+</form>
+
+{% if task.id %}
+<p class="muted"><small>追加: {{ task.created_at }}（{{ task.source or '—' }}）／更新: {{ task.updated_at }}{% if task.uid %}／uid: {{ task.uid }}{% endif %}</small></p>
+<form method="post" action="/tasks/{{ task.id }}/delete" class="danger" onsubmit="return confirm('このタスクを削除しますか？')">
+  <button type="submit" class="btn danger">このタスクを削除</button>
+</form>
+{% endif %}
+{% endblock %}
