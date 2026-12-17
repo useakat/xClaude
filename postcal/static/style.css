@@ -104,7 +104,10 @@ dialog#scrap-dialog .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top
 .kanban-col { background: color-mix(in srgb, var(--line) 35%, transparent); border-radius: 8px; padding: 8px; min-height: 120px; }
 .kanban-col h2 { margin: 2px 4px 8px; font-size: 1rem; }
 .task-card { background: var(--bg); border:1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; overflow-wrap: anywhere; }
-.task-card.overdue { border-color:#c33; }
+.task-card { border-left: 6px solid var(--pc, var(--line)); }
+.task-card .proj { background: color-mix(in srgb, var(--pc, var(--line)) 22%, transparent); padding: 0 6px; border-radius: 4px; }
+.task-card.overdue { border-color:#c33; border-left-color: var(--pc, #c33); background: color-mix(in srgb, #c33 13%, var(--bg)); box-shadow: 0 0 0 1px #c33; }
+.task-card .due-over { background:#c33; color:#fff; font-weight:700; padding: 0 6px; border-radius: 4px; }
 .task-title { display:block; font-weight: 600; color: var(--fg); }
 .task-meta { display:flex; flex-wrap:wrap; gap: 4px 10px; margin-top: 2px; }
 .task-body { margin-top: 4px; white-space: pre-wrap; line-height: 1.35; }

@@ -17,11 +17,12 @@
   <section class="kanban-col">
     <h2>{{ c.label }} <small class="muted">{{ c.tasks|length }}</small></h2>
     {% for t in c.tasks %}
-    <article class="task-card{% if t.overdue %} overdue{% endif %}">
+    <article class="task-card{% if t.overdue %} overdue{% endif %}" style="--pc: {{ t.color }}">
       <a class="task-title" href="/tasks/{{ t.id }}">{{ t.title }}</a>
       <div class="task-meta">
-        <small class="tag">{{ t.project_label }}</small>
-        {% if t.due_date %}<small class="{{ 'err' if t.overdue else 'muted' }}">期限 {{ t.due_date[5:] }}</small>{% endif %}
+        <small class="proj">{{ t.project_label }}</small>
+        {% if t.overdue %}<small class="due-over">期限切れ {{ t.due_date[5:] }}</small>
+        {% elif t.due_date %}<small class="muted">期限 {{ t.due_date[5:] }}</small>{% endif %}
         {% if t.source and t.source != 'yohn' %}<small class="muted">{{ t.source }}</small>{% endif %}
       </div>
       {% if t.body %}<div class="task-body muted"><small>{{ t.body[:90] }}{% if t.body|length > 90 %}…{% endif %}</small></div>{% endif %}

@@ -47,6 +47,10 @@ PROJECTS = {
     "W001": "X 長文", "W002": "有料 note", "W003": "ワンポイント", "W007": "販促", "W009": "ライト note",
     "z01": "短文", "rewrite": "リライト", "infra": "インフラ", "other": "その他",
 }
+# カードの色（プロジェクトごと。左の帯とラベルに使う）。無い区分は EXTRA_COLORS から名前で決める
+PROJECT_COLORS = {"W001": "#1d6fd6", "W002": "#d6336c", "W003": "#2f9e44", "W007": "#f08c00", "W009": "#9c36b5",
+                  "z01": "#0c8599", "rewrite": "#a0522d", "infra": "#7a8590", "other": "#b0b7be"}
+EXTRA_COLORS = ("#5f3dc4", "#c2255c", "#5c940d", "#e8590c", "#1098ad", "#364fc7")
 DONE_DAYS = 14           # 完了の列に出す日数
 MAX_TITLE = 200
 MAX_BODY = 20_000
@@ -151,7 +155,7 @@ def get(con, task_id: int):
 
 
 def listing(con, status: str = "", project: str = "", with_done: bool = True):
-    """並びは列の中の順（position）。完了は新しく完了した順で、直近 DONE_DAYS 日だけ。"""
+    """完了以外は期限が近い順（期限なしは後ろ。同じなら追加順）。完了は新しく完了した順で、直近 DONE_DAYS 日だけ。"""
     cutoff = (datetime.now(db.JST) - timedelta(days=DONE_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
     sql, args = "SELECT * FROM tasks WHERE (status!='done' OR done_at>=?)", [cutoff]
     if status:
@@ -163,7 +167,7 @@ def listing(con, status: str = "", project: str = "", with_done: bool = True):
         sql += " AND project=?"
         args.append(project)
     rows = [_row(r) for r in con.execute(sql + " ORDER BY position, id", args)]
-    return ([t for t in rows if t["status"] != "done"]
+    return (sorted((t for t in rows if t["status"] != "done"), key=lambda t: (not t["due_date"], t["due_date"]))
             + sorted((t for t in rows if t["status"] == "done"), key=lambda t: t["done_at"], reverse=True))
 
 
@@ -215,6 +219,7 @@ def _select_labels(projects: dict) -> dict:
 
 def _decorate(t: dict, today: str, projects: dict) -> dict:
     t["project_label"] = projects.get(t["project"], t["project"])
+    t["color"] = PROJECT_COLORS.get(t["project"]) or EXTRA_COLORS[sum(map(ord, t["project"])) % len(EXTRA_COLORS)]
     t["overdue"] = bool(t["due_date"]) and t["due_date"] < today and t["status"] != "done"
     return t
 
