@@ -12,6 +12,8 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 - **noteネタBot を bots/note-neta に移設し spec.md を指示書の正本に** — X dry-run・知恵袋/YouTube 補助ソース化・ルーチンは spec.md を読む2行に。[→報告書](../reports/20261217_note_neta_bot_bots_migration/)
 - **CLAUDE.md のルール整理（重複統合・スキル一覧削除・push 先は master のみ）** — 待機・push 先・Sheets の重複を統合。[→報告書](../reports/20261217_claude_md_rules_cleanup/)
 - **noteネタBot に Google サジェスト・はてブを追加** — 読者の疑問の需要とブクマコメントを拾う2スクリプトを追加。note・Togetter・Reddit 等は制限のため見送り。[→報告書](../reports/20261217_note_neta_bot_sources_expansion/)
+- **noteネタBot のリサーチを2段階方式に改定（悩みの3型・反応だけで判断しない）** — 今週の探査ネタを決めてからネタごとに悩みを掘る。理解・執念共感・すごい止まりの3型で拾う。[→報告書](../reports/20261217_note_neta_two_stage_research/)
+- **CLAUDE.md に stop hook 関連のルールを追記** — 作業ブランチの未 push 警告は無視、hook 再起動時は質問を繰り返さず「^^」のみ。[→報告書](../reports/20261217_claude_md_stop_hook_rules/)
 
 ## 2026-12-14
 
