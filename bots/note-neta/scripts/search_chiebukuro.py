@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """noteネタリサーチ用：Yahoo!知恵袋の質問をキーワード検索し、直近の質問を JSON で出力する（読み取り専用）。
 
-使い方: python3 scripts/search_chiebukuro.py --days 2 [--kw "探査機"] [--pages 3] [--detail 10]
+使い方: python3 bots/note-neta/scripts/search_chiebukuro.py --days 2 [--kw "探査機"] [--pages 3] [--detail 10]
   --kw 省略時は bots/note-neta/knowledge.md の検索キーワード8個を使う。
 出力: 標準出力に JSON（url / posted_at / answers / views / keyword / title / summary）。基準判定は Claude 側で行う。
   知恵袋に「いいね」相当は一覧に出ないため、回答数(answers)と閲覧数(views)を反応の目安にする。
@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import quote
 import requests
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]  # リポジトリ直下（bots/note-neta/scripts/ から3つ上）
 JST = dt.timezone(dt.timedelta(hours=9))
 UA = {"User-Agent": "Mozilla/5.0 (compatible; note-neta-research/1.0)"}
 

@@ -37,18 +37,18 @@
 
 ## 補助ソースの基準（知恵袋・YouTube。仮置き。実データを見て調整する）
 - 期間：どちらも直近30日
-- 知恵袋（`scripts/search_chiebukuro.py`。反応の目安は回答数・閲覧数）
+- 知恵袋（`bots/note-neta/scripts/search_chiebukuro.py`。反応の目安は回答数・閲覧数）
   - 通常：閲覧数 300 以上、または回答数 3 以上
   - 最低ライン：閲覧数 100 以上、かつ質問文が「なぜ・分からない」といった疑問形
   - 上位の質問は `--detail N` で本文・ベストアンサー・お礼まで読み、「何でつまずいているか」を拾う
-- YouTube（`scripts/search_youtube_comments.py`。反応の目安はコメントのいいね・返信数）
+- YouTube（`bots/note-neta/scripts/search_youtube_comments.py`。反応の目安はコメントのいいね・返信数）
   - 通常：コメントのいいね 30 以上
   - 最低ライン：いいね 10 以上、かつ question=true で返信 1 以上
 - 除外：X と同じ。UFO・陰謀論、投資・副業、宇宙と無関係な話題、動画への単なる称賛コメント
-- はてなブックマーク（`scripts/search_hatena.py`。反応の目安はブクマ数・コメント）
+- はてなブックマーク（`bots/note-neta/scripts/search_hatena.py`。反応の目安はブクマ数・コメント）
   - 通常：ブクマ 50 以上、または疑問形コメント（question=true）が 3 件以上
   - 最低ライン：ブクマ 20 以上、かつ疑問形コメントが 1 件以上
-- Google サジェスト（`scripts/search_suggest.py`。反応数なし）
+- Google サジェスト（`bots/note-neta/scripts/search_suggest.py`。反応数なし）
   - 補完候補の rank 1〜3 に出る「なぜ・どうやって・わからない」系の疑問を、需要の根拠にする。単独では1件に数えず、他ソースの悩みの裏付けに使う
 - 見送り：note（検索 API が403）、Togetter（robots.txt が AI クローラーと /search? を禁止）、Reddit・OKWAVE・Bluesky（匿名アクセスが403）
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """noteネタリサーチ用：はてなブックマークの人気記事とブックマークコメントを、反応数つき JSON で出力する（読み取り専用）。
 
-使い方: python3 scripts/search_hatena.py --days 30 [--kw "探査機"] [--top 5] [--comments 20]
+使い方: python3 bots/note-neta/scripts/search_hatena.py --days 30 [--kw "探査機"] [--top 5] [--comments 20]
   --kw 省略時は bots/note-neta/knowledge.md の検索キーワード8個を使う。
 出力: JSON（url / title / description / date / bookmarks / tags / keyword、--top の上位は comments: user を除いた text・stars・question）
   question=true は「分からない・なぜ・どうして」などの疑問・つまずきを含むコメント。基準判定は Claude 側で行う。
@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import quote
 import requests
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]  # リポジトリ直下（bots/note-neta/scripts/ から3つ上）
 NS = {"rss": "http://purl.org/rss/1.0/", "dc": "http://purl.org/dc/elements/1.1/", "hatena": "http://www.hatena.ne.jp/info/xmlns#"}
 Q = re.compile(r"(分から|わから|分かん|わかん|理解でき|難し|むずか|なぜ|なんで|何で|どうして|どういう|どうやって|意味が|ってこと|知りたい|教えて|\?|？)")
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """noteネタリサーチ用：YouTube の解説動画を検索し、コメントを反応数つき JSON で出力する（読み取り専用）。
 
-使い方: python3 scripts/search_youtube_comments.py --days 30 [--kw "探査機 解説"] [--videos 5] [--comments 50]
+使い方: python3 bots/note-neta/scripts/search_youtube_comments.py --days 30 [--kw "探査機 解説"] [--videos 5] [--comments 50]
   --kw 省略時は下の DEFAULT_KW を使う。
 出力: JSON（video: url/title/channel/views/comment_count、comments: url/likes/replies/text/question）
   question=true は「分からない・なぜ・どうして」などの疑問・つまずきを含むコメント。基準判定は Claude 側で行う。
@@ -12,7 +12,7 @@ import argparse, json, os, re, sys, datetime as dt
 from pathlib import Path
 import requests
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]  # リポジトリ直下（bots/note-neta/scripts/ から3つ上）
 B = "https://www.googleapis.com/youtube/v3/"
 DEFAULT_KW = ["探査機 解説", "宇宙 解説 難しい", "宇宙探査 わかりやすく", "ブラックホール 解説", "物理 解説 わかりやすく"]
 Q = re.compile(r"(分から|わから|分かん|わかん|理解でき|難し|むずか|なぜ|なんで|何で|どうして|どういう|どうやって|意味が|ってこと|知りたい|教えて|\?|？)")

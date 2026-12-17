@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """noteネタリサーチ用：Google サジェスト（検索窓の補完候補）から、読者が実際に検索している疑問を集める（読み取り専用）。
 
-使い方: python3 scripts/search_suggest.py [--kw "探査機"] [--suffix "なぜ" --suffix "どうやって"]
+使い方: python3 bots/note-neta/scripts/search_suggest.py [--kw "探査機"] [--suffix "なぜ" --suffix "どうやって"]
   --kw 省略時は bots/note-neta/knowledge.md の検索キーワード8個を使う。
   --suffix 省略時は DEFAULT_SUFFIX（なぜ・どうやって・わからない・難しい・意味・仕組み）を各キーワードに付けて引く。
 出力: JSON（query / suggestion。検索された順＝Google が返した順で上位ほど需要が大きい。rank 1 が最上位）
@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import quote
 import requests
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]  # リポジトリ直下（bots/note-neta/scripts/ から3つ上）
 API = "https://suggestqueries.google.com/complete/search?client=firefox&hl=ja&q="
 DEFAULT_SUFFIX = ["", "なぜ", "どうやって", "わからない", "難しい", "意味", "仕組み"]
 

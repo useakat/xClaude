@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """noteネタリサーチ用：X の直近投稿をキーワード検索し、反応数つき JSON で出力する。
 
-使い方: python3 scripts/search_x_recent.py --hours 24 [--kw "探査機 泣ける"] [--dry-run]
+使い方: python3 bots/note-neta/scripts/search_x_recent.py --hours 24 [--kw "探査機 泣ける"] [--dry-run]
   --kw 省略時は bots/note-neta/knowledge.md の検索キーワード8個を使う。
 キャッシュ: 同条件は1時間 bots/note-neta/logs/x_search_cache/ を再利用（--no-cache で無効）。コストは bots/note-neta/logs/x_search_cost.csv に追記。
 出力: 標準出力に JSON（url / created_at / likes / replies / quotes / bookmarks / impressions / text）
@@ -12,7 +12,7 @@ import argparse, hashlib, json, os, re, sys, time, datetime as dt
 from pathlib import Path
 import requests
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]  # リポジトリ直下（bots/note-neta/scripts/ から3つ上）
 API = "https://api.x.com/2/tweets/search/recent"
 SELF = "usephys"
 PRICE_POST = 0.005  # Posts: Read（1件あたり・USD）
