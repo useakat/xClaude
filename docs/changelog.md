@@ -22,6 +22,7 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 - **noteネタBot のレポートを note企画Bot の入力向けに改善** — 反応を記号で全部・悩みごとに確認時刻、テーマ台帳 themes.csv を新設、読者の手がかりと価値の型を追加。[→報告書](../reports/20261217_note_neta_report_for_planning_bot/)
 - **note企画・構成Bot を新設（bots/note-plan・毎週金曜 20:30 のクラウド定期実行）** — noteネタBot のレポートと value.md から有料noteの企画3案を比較。定期実行は1回目まで、設計図は案を選んで別セッションで。[→報告書](../reports/20261217_note_plan_bot/)
 - **宇宙ダイジェストを bots/space-digest に移設し、md 版レポートを保存・push** — 旧スキルを spec.md に、メール送信後に reports/YYYY-MM-DD.md だけを master に push。[→報告書](../reports/20261217_space_digest_bots_migration/)
+- **note企画Bot を output企画Bot（届け方の判断）と note構成Bot（有料 note の設計図）に分割** — 悩みごとに届け方を決める表と共通ルール（X長文か note かはテーマで、無料か有料かは有料に耐える中身かで決める）。[→報告書](../reports/20261217_output_plan_note_structure_split/)
 
 ## 2026-12-14
 

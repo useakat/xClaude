@@ -8,6 +8,8 @@ sidebar:
 
 ← [変更ログへ](../changelog/) ｜ [セッション履歴→](../../history/20261217_note_plan_bot/)
 
+> **追記（同日）**：このBotは、同日中に output企画Bot（`bots/output-plan/`・届け方の判断）と note構成Bot（`bots/note-structure/`・有料 note の設計図）に分割した。定期実行も「output企画 Bot」に変更済み。→ [分割の報告書](../20261217_output_plan_note_structure_split/)
+
 ## 背景・動機
 
 - noteネタBot が集めた読者の悩みを、有料noteの企画に変える担当がいなかった。
