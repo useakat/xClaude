@@ -66,3 +66,4 @@ logs/imp_timeline/
 *.swp
 *.swo
 logs/x_search_cache/
+bots/note-neta/logs/x_search_cache/

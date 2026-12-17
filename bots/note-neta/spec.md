@@ -72,12 +72,12 @@
 ## 終了時（必須）
 1. レポートを bots/note-neta/reports/YYYY-MM-DD.md に保存する（同名があれば _v2, _v3… を付ける）。
 2. 使ったURLと悩みの要約を、日付付きで bots/note-neta/used.txt に追記する（0件の日は追記しない）。
-3. この2ファイルだけを git add して commit し、master に push する。push しないと実行環境の破棄で消える。push したら「master に push しました」と明記する。
+3. レポート・used.txt と、ログ（bots/note-neta/logs/x_search_cost.csv・bots/note-neta/logs/youtube_quota.csv）を git add して commit し、master に push する（`git add bots/note-neta/reports bots/note-neta/used.txt bots/note-neta/logs`）。それ以外のファイルは含めない。push しないと実行環境の破棄で消える。push したら「master に push しました」と明記する。
 4. レポートを完了報告の本文に全文貼る。
 
 ## レポート形式
 ■ YYYY年MM月DD日 noteネタレポート
-■ 今日の検索コスト：X（dry-run のときは「dry-run・課金なし」＋想定コスト）／YouTube クォータ消費／知恵袋は課金なし
+■ 今日の検索コスト：X（bots/note-neta/logs/x_search_cost.csv の当日分。dry-run のときは「dry-run・課金なし」＋想定コスト）／YouTube クォータ（bots/note-neta/logs/youtube_quota.csv の当日分）／知恵袋・はてブ・サジェストは課金なし
 
 ■ 今週の探査ネタ：（段階1で選んだネタ3〜5件と、選んだ根拠の反応数を1行ずつ）
 

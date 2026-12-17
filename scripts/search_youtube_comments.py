@@ -5,7 +5,7 @@
   --kw 省略時は下の DEFAULT_KW を使う。
 出力: JSON（video: url/title/channel/views/comment_count、comments: url/likes/replies/text/question）
   question=true は「分からない・なぜ・どうして」などの疑問・つまずきを含むコメント。基準判定は Claude 側で行う。
-コスト: YouTube Data API v3 のクォータ（search=100/回, videos=1, commentThreads=1。無料枠 10,000/日）。標準エラーに消費量、logs/youtube_quota.csv に追記。
+コスト: YouTube Data API v3 のクォータ（search=100/回, videos=1, commentThreads=1。無料枠 10,000/日）。標準エラーに消費量、bots/note-neta/logs/youtube_quota.csv に追記。
 認証: YOUTUBE_API_KEY（環境変数）。
 """
 import argparse, json, os, re, sys, datetime as dt
@@ -76,7 +76,8 @@ def main():
                                   "comment_count": int(v["statistics"].get("commentCount", 0)), "keyword": ids[vid]},
                         "comments": cm})
     print(f"[cost] YouTube API クォータ {units} ユニット消費（無料枠 10,000/日）", file=sys.stderr)
-    log = ROOT / "logs" / "youtube_quota.csv"
+    log = ROOT / "bots" / "note-neta" / "logs" / "youtube_quota.csv"
+    log.parent.mkdir(parents=True, exist_ok=True)
     new = not log.exists()
     with log.open("a", encoding="utf-8") as f:
         if new:

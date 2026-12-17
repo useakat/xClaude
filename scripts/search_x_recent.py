@@ -3,7 +3,7 @@
 
 使い方: python3 scripts/search_x_recent.py --hours 24 [--kw "探査機 泣ける"] [--dry-run]
   --kw 省略時は bots/note-neta/knowledge.md の検索キーワード8個を使う。
-キャッシュ: 同条件は1時間 logs/x_search_cache/ を再利用（--no-cache で無効）。コストは logs/x_search_cost.csv に追記。
+キャッシュ: 同条件は1時間 bots/note-neta/logs/x_search_cache/ を再利用（--no-cache で無効）。コストは bots/note-neta/logs/x_search_cost.csv に追記。
 出力: 標準出力に JSON（url / created_at / likes / replies / quotes / bookmarks / impressions / text）
 除外: リポスト・自分(@usephys)の投稿・used.txt の投稿ID。URLは https://x.com/i/status/ID（--with-users で投稿者名つき）。基準判定は Claude 側で行う。
 認証: X_BEARER_TOKEN（環境変数、無ければ .env / xmcp/.env）。読み取りのみ。
@@ -17,14 +17,14 @@ API = "https://api.x.com/2/tweets/search/recent"
 SELF = "usephys"
 PRICE_POST = 0.005  # Posts: Read（1件あたり・USD）
 PRICE_USER = 0.010  # User: Read（1件あたり・USD）
-CACHE_DIR = ROOT / "logs" / "x_search_cache"
-COST_LOG = ROOT / "logs" / "x_search_cost.csv"
+CACHE_DIR = ROOT / "bots" / "note-neta" / "logs" / "x_search_cache"
+COST_LOG = ROOT / "bots" / "note-neta" / "logs" / "x_search_cost.csv"
 CACHE_TTL = 3600  # 秒。同条件の再実行はこの間キャッシュを返す（API課金なし）
 
 
 def log_cost(a, kws, n_req, n_posts, price, cached):
     new = not COST_LOG.exists()
-    COST_LOG.parent.mkdir(exist_ok=True)
+    COST_LOG.parent.mkdir(parents=True, exist_ok=True)
     with COST_LOG.open("a", encoding="utf-8") as f:
         if new:
             f.write("datetime_utc,range,keywords,requests,posts,usd,cached\n")
