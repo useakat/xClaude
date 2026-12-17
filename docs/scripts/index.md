@@ -32,9 +32,9 @@ description: scripts/ ディレクトリのスクリプト一覧
 
 | スクリプト | 用途 |
 |---|---|
-| `run_space_digest.sh` | cron ラッパー（06:45）。収集 → `claude -p "/space-digest"` → `send_gmail.sh` の順に動かす。`--dry-run` で状態更新と送信を省く。[ワークフロー](../workflows/space-digest/) |
-| `space_digest_fetch.py` | RSS/Atom・arXiv API から直近 48 時間の新着を集め、既読（`logs/space_digest_state.json`）・除外語・キーワードで絞って候補ファイル `logs/space_digest/YYYY-MM-DD_candidates.md` を書く。終了コード 0 候補あり / 20 なし / 1 全ソース失敗 |
-| `space_digest_sources.json` | ソース一覧（種別・言語・上限）、キーワード（強・弱）、除外語、arXiv カテゴリ |
+| `bots/space-digest/scripts/run_space_digest.sh` | cron ラッパー（06:45）。収集 → `claude -p`（`bots/space-digest/spec.md`）→ `send_gmail.sh` → md 版レポートの commit・push の順に動かす。`--dry-run` で状態更新・送信・push を省く。[ワークフロー](../workflows/space-digest/) |
+| `bots/space-digest/scripts/space_digest_fetch.py` | RSS/Atom・arXiv API から直近 48 時間の新着を集め、既読（`bots/space-digest/state.json`）・除外語・キーワードで絞って候補ファイル `bots/space-digest/logs/daily/YYYY-MM-DD_candidates.md` を書く。終了コード 0 候補あり / 20 なし / 1 全ソース失敗 |
+| `bots/space-digest/sources.json` | ソース一覧（種別・言語・上限）、キーワード（強・弱）、除外語、arXiv カテゴリ |
 
 ## 競合アカウントの投稿観察（X競合分析シート）
 

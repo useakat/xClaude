@@ -55,7 +55,6 @@ description: Claude Code で使用できるスキルの一覧
 | [research_setup-sources](/xClaude/skills/research_setup-sources/) | テーマを受け取り NotebookLM ノートブックを作成して Deep Research でソースを収集・追加し、notebook_id を返す。 |
 | [research_trivia-source](/xClaude/skills/research_trivia-source/) | research_trivia-source スキル |
 | [research_xhook](/xClaude/skills/research_xhook/) | research_xhook スキル |
-| [space-digest](/xClaude/skills/space-digest/) | 毎朝の宇宙ダイジェスト。space_digest_fetch.py が集めた候補（プレスリリース・ニュース・論文）を読み、選別・日本語要約・★ネタ候補付けをして平文の本文ファイルを書く。送信は run_space_digest.sh が行う。無人実行（claude -p）前提 |
 
 ## 品質チェック
 

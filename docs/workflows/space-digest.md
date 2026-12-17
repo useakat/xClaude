@@ -8,24 +8,26 @@ description: 探査機・宇宙探査・宇宙物理・宇宙開発・素粒子�
 ## 流れ
 
 ```
-06:45 cron  scripts/run_space_digest.sh
-  ① python3 scripts/space_digest_fetch.py      RSS/Atom と arXiv API から新着を集め、既読を除いて候補ファイルを書く（約 5 秒）
-  ② claude -p --model opus "/space-digest …"   候補を読んで選別・日本語要約・★ネタ候補付け → 本文ファイルを書く（数分）
+06:45 cron  bots/space-digest/scripts/run_space_digest.sh
+  ① python3 bots/space-digest/scripts/space_digest_fetch.py  RSS/Atom と arXiv API から新着を集め、既読を除いて候補ファイルを書く（約 5 秒）
+  ② claude -p --model opus（bots/space-digest/spec.md を読む）  候補を読んで選別・日本語要約・★ネタ候補付け → 本文ファイルと md 版レポートを書く（数分）
   ③ bash scripts/send_gmail.sh                  本文を送る
+  ④ git commit（md 版レポートだけ）→ master に push
 ```
 
 | 段階 | 入力 | 出力 |
 |---|---|---|
-| ① 収集 | `scripts/space_digest_sources.json`、`logs/space_digest_state.json`（既読） | `logs/space_digest/YYYY-MM-DD_candidates.md` |
-| ② 要約 | 候補ファイル、`brand.md`、`plan.md` | `logs/space_digest/YYYY-MM-DD_digest.txt` |
+| ① 収集 | `bots/space-digest/sources.json`、`bots/space-digest/state.json`（既読） | `bots/space-digest/logs/daily/YYYY-MM-DD_candidates.md` |
+| ② 要約 | 候補ファイル、`bots/space-digest/spec.md`、`brand.md`、`plan.md` | `bots/space-digest/logs/daily/YYYY-MM-DD_digest.txt`（メール本文）、`bots/space-digest/reports/YYYY-MM-DD.md`（md 版レポート） |
 | ③ 送信 | 本文ファイル | メール（件名 `【宇宙ダイジェスト】YYYY-MM-DD（曜）ニュース n・プレス n・論文 n`） |
+| ④ 保存 | md 版レポート | master（`bots/space-digest/reports/`）。他セッションの変更は巻き込まない（`git commit --only`）。取り込み・push に失敗したら commit をローカルに残し、次回の push で上がる |
 
-収集は決定的な Python、判断（選別・要約・★）だけ Claude が行う。送信はスキルではなくラッパーが行う（本文ファイルが無ければ送らず、失敗がログに残る）。X API も Claude API も呼ばない（`claude -p` はローカルの Claude Code）。
+収集は決定的な Python、判断（選別・要約・★）だけ Claude が行う。送信と commit・push は Claude ではなくラッパーが行う（本文ファイルが無ければ送らず、失敗がログに残る）。X API も Claude API も呼ばない（`claude -p` はローカルの Claude Code）。
 
 ## 候補の絞り方（①）
 
 - **時間窓**：公開日時が直近 48 時間（`since_hours`）
-- **既読**：`logs/space_digest_state.json` にある URL / arXiv ID は出さない。候補に載せたものは（Claude が採用しなくても）既読にする。30 日で間引く
+- **既読**：`bots/space-digest/state.json` にある URL / arXiv ID は出さない。候補に載せたものは（Claude が採用しなくても）既読にする。30 日で間引く
 - **除外語**（`exclude_titles`）：タイトルに deal / review / podcast / APOD など消費者向け・定型コンテンツの語があれば全種別で落とす。同じタイトルの重複も落とす
 - **キーワード**：`keywords_strong`（探査機・ミッション・実験名、探査機・望遠鏡など。3 点）と `keywords`（一般語。1 点）
   - `keyword_filter: true` のソース（Nature・Science・Phys.org Physics・Physics World）は 1 点以上の項目だけ残す
@@ -59,12 +61,12 @@ description: 探査機・宇宙探査・宇宙物理・宇宙開発・素粒子�
 
 ## 運用
 
-- **ソースを足す／外す**：`scripts/space_digest_sources.json` の `sources` に `{name, url, kind, lang, max?, keyword_filter?}` を追加・削除。`python3 scripts/space_digest_fetch.py --dry-run --since-hours 72` で取得できるか確認する
+- **ソースを足す／外す**：`bots/space-digest/sources.json` の `sources` に `{name, url, kind, lang, max?, keyword_filter?}` を追加・削除。`python3 bots/space-digest/scripts/space_digest_fetch.py --dry-run --since-hours 72` で取得できるか確認する
 - **キーワードを足す**：同ファイルの `keywords_strong`（固有名詞・ミッション名）か `keywords`（一般語）
-- **件数を変える**：`per_source_max` / `max_total` / `arxiv.max_keep`（収集側）、SKILL.md の上限（メール側）
+- **件数を変える**：`per_source_max` / `max_total` / `arxiv.max_keep`（収集側）、`bots/space-digest/spec.md` の上限（メール側）
 - **止める**：`crontab -e` で `run_space_digest.sh` の行をコメントアウト
-- **手動で試す**：`bash scripts/run_space_digest.sh --dry-run`（状態を更新せず、メールも送らない。候補と本文は `logs/space_digest/` に残る）
-- **ログ**：`logs/space_digest.log`（取得状況・claude -p の出力・送信結果）
+- **手動で試す**：`bash bots/space-digest/scripts/run_space_digest.sh --dry-run`（状態を更新せず、メールも commit・push もしない。候補・本文は `bots/space-digest/logs/daily/`、md 版は `bots/space-digest/reports/` に残る）
+- **ログ**：`bots/space-digest/logs/space_digest.log`（取得状況・claude -p の出力・送信結果）
 
 ## 失敗時
 
@@ -74,3 +76,4 @@ description: 探査機・宇宙探査・宇宙物理・宇宙開発・素粒子�
 | 全ソース失敗 | 「収集失敗」メールを送って終了（rc 1） |
 | claude -p が本文を書けない（15 分超過など） | 「要約失敗」メールを送って終了（rc 1）。候補ファイルは残る |
 | 前回がまだ動いている | `flock` で中止 |
+| md 版レポートの取り込み・push に失敗 | メールは送信済みのまま。commit はローカルに残り、次の push で一緒に上がる。ログに残る |

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """毎朝の宇宙ダイジェスト：新着の収集（RSS / Atom / arXiv API）
 
-空間探査・宇宙物理・宇宙開発・素粒子物理の新着を scripts/space_digest_sources.json の
-ソースから集め、既読（logs/space_digest_state.json）と時間窓で絞って候補ファイルを書く。
-要約・選別は /space-digest スキル（claude -p）が行う。X API も Claude API も呼ばない。
+空間探査・宇宙物理・宇宙開発・素粒子物理の新着を bots/space-digest/sources.json の
+ソースから集め、既読（bots/space-digest/state.json）と時間窓で絞って候補ファイルを書く。
+要約・選別は bots/space-digest/spec.md を読んだ claude -p が行う。X API も Claude API も呼ばない。
 
 Usage:
-  python3 scripts/space_digest_fetch.py [--dry-run] [--since-hours N] [--out PATH] [--date YYYY-MM-DD]
+  python3 bots/space-digest/scripts/space_digest_fetch.py [--dry-run] [--since-hours N] [--out PATH] [--date YYYY-MM-DD]
 
 終了コード: 0 = 候補あり / 20 = 候補なし / 1 = 全ソース取得失敗
 """
@@ -22,10 +22,10 @@ import xml.etree.ElementTree as ET
 
 import requests
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCES_PATH = os.path.join(ROOT, "scripts", "space_digest_sources.json")
-STATE_PATH = os.path.join(ROOT, "logs", "space_digest_state.json")
-OUT_DIR = os.path.join(ROOT, "logs", "space_digest")
+BOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # bots/space-digest
+SOURCES_PATH = os.path.join(BOT_DIR, "sources.json")
+STATE_PATH = os.path.join(BOT_DIR, "state.json")
+OUT_DIR = os.path.join(BOT_DIR, "logs", "daily")
 STATE_KEEP_DAYS = 30
 JST = timezone(timedelta(hours=9))
 KIND_LABEL = {"press": "プレスリリース", "news": "ニュース・配信", "paper": "論文"}

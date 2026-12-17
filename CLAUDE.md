@@ -72,7 +72,9 @@ xClaude/
 │   └── research-plans/               # research-plan / deep-research の出力
 │
 ├── bots/                             # ルーチンで定型作業を自動実行する bot のフォルダ置き場（1 bot = 1 フォルダ）。bot 専用のファイル（指示書・設定・レポート・ログ）は、その bot のフォルダ配下に置く
-│   └── note-neta/                    # noteネタ自動リサーチBot（spec.md が指示書の正本・knowledge.md・used.txt・reports/・logs/・scripts/）
+│   ├── note-neta/                    # noteネタ自動リサーチBot（spec.md が指示書の正本・knowledge.md・used.txt・reports/・logs/・scripts/）
+│   ├── note-plan/                    # note企画・構成Bot（spec.md が指示書の正本・plans/）
+│   └── space-digest/                 # 宇宙ダイジェストBot（VPS cron 06:45。spec.md・sources.json・scripts/・reports/。state.json と logs/ は git 管理外）
 │
 ├── scheduled_posts/                  # 予約投稿用テキスト
 ├── logs/                             # 各種実行ログ（X 投稿・skip リスト）
