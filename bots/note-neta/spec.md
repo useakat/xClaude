@@ -4,7 +4,7 @@
 修正はこのファイルを直して push すれば反映される（ルーチン設定画面は触らない）。
 
 ## 設定（ここを書き換えて運用を切り替える）
-- x_mode: dry-run   # dry-run＝Xは課金ゼロで検索しない（テスト運用） / live＝本番で検索する
+- x_mode: live   # dry-run＝Xは課金ゼロで検索しない（テスト運用） / live＝本番で検索する
 - chiebukuro: on
 - youtube: on
 - suggest: on   # Google サジェスト（読者が実際に検索している疑問）
