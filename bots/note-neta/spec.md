@@ -34,7 +34,7 @@
 ### 段階1：今週の探査ネタを3〜5件決める
 1. はてブ：`python3 bots/note-neta/scripts/search_hatena.py --days 7 --kw "宇宙" --kw "探査機" --kw "天文" --top 3 --comments 20`
 2. YouTube：`python3 bots/note-neta/scripts/search_youtube_comments.py --days 14 --kw "探査機" --kw "宇宙 ニュース" --kw "宇宙望遠鏡" --videos 8 --top 4 --comments 30`
-3. X（x_mode が live のときだけ）：`python3 bots/note-neta/scripts/search_x_recent.py --hours 48`。dry-run のときは `--dry-run` を1回だけ実行して想定コストを記録し、検索しない。
+3. X：段階1では検索しない（汎用キーワードの横断検索はノイズばかり。2026-12-18 に確認）。x_mode が dry-run のときは `python3 bots/note-neta/scripts/search_x_recent.py --dry-run --kw "宇宙"` を1回だけ実行して想定コストを記録する。
 4. 上の結果の記事タイトル・動画タイトルを、knowledge.md の「ミッション名の辞書」と照合し、反応（ブクマ数・再生数・いいね）の大きい順に、宇宙探査（探査機・望遠鏡・検出器・有人探査）のネタを3〜5件選ぶ。辞書に無いネタでも、宇宙探査なら採用してよい（辞書への追加候補としてレポートに書く）。
 5. ブラックホール・宇宙論など「探査」ではない天文ネタは、探査ネタが3件に満たないときだけ補欠で使う。
 
@@ -44,7 +44,7 @@
 2. YouTube：`python3 bots/note-neta/scripts/search_youtube_comments.py --days 30 --kw "<ネタ>" --videos 5 --top 3 --comments 50`
 3. 知恵袋：`python3 bots/note-neta/scripts/search_chiebukuro.py --days 30 --kw "<ネタ>" --pages 2 --detail 5`
 4. はてブ：段階1で取れた、そのネタの記事のコメントを使う。足りなければ `python3 bots/note-neta/scripts/search_hatena.py --days 14 --kw "<ネタ>" --top 3 --comments 30`
-5. X（live のときだけ）：`python3 bots/note-neta/scripts/search_x_recent.py --hours 48 --kw "<ネタ>"`
+5. X（live のときだけ）：`python3 bots/note-neta/scripts/search_x_recent.py --hours 168 --kw "<ネタ>" --max 50 --auto-replies 2 --auto-min 20`（ネタの投稿と、いいねの大きい上位2件のリプ・引用を取る。悩みの声はリプ・引用側に出る。`--ask` を付けると疑問語を含む投稿に絞れるが、宣伝投稿ばかりになるため既定では付けない。1ネタ約 $0.3）。汎用キーワードのみの検索（`--kw` 省略）は、ノイズばかりのため段階1では使わない
 
 ### 段階3：ネタ単位で集約して選ぶ
 1. ネタごとに、悩みを3つの型（下の「探すもの」）に分けて集め、似た悩みは1件にまとめる。
