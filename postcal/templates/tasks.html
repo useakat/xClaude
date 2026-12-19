@@ -15,10 +15,11 @@
 <div class="kanban">
   {% for c in columns %}
   <section class="kanban-col">
-    <h2>{{ c.label }} <small class="muted">{{ c.tasks|length }}</small></h2>
+    <h2>{{ c.label }} <small class="muted">{{ c.tasks|length }}</small>{% if c.key == 'doing' and c.tasks|length > 1 %} <small class="muted sort-hint">ドラッグで並べ替え</small>{% endif %}</h2>
+    <div class="task-list"{% if c.key == 'doing' %} id="doing-list"{% endif %}>
     {% for t in c.tasks %}
-    <article class="task-card{% if t.overdue %} overdue{% endif %}" style="--pc: {{ t.color }}">
-      <a class="task-title" href="/tasks/{{ t.id }}">{{ t.title }}</a>
+    <article class="task-card{% if t.overdue %} overdue{% endif %}" style="--pc: {{ t.color }}" data-id="{{ t.id }}">
+      <a class="task-title" href="/tasks/{{ t.id }}" draggable="false">{{ t.title }}</a>
       <div class="task-meta">
         {% if t.priority and c.key != 'done' %}<small class="prio" title="{{ 'よーんが付けた順位' if t.priority_by == 'yohn' else (t.priority_by ~ ' が付けた順位') }}">優先 {{ t.priority }}</small>{% endif %}
         <small class="proj">{{ t.project_label }}</small>
@@ -45,8 +46,33 @@
     {% else %}
     <p class="muted"><small>なし</small></p>
     {% endfor %}
+    </div>
     {% if c.key == 'done' %}<p class="muted"><small>直近 {{ done_days }} 日分を表示</small></p>{% endif %}
   </section>
   {% endfor %}
 </div>
+<script src="/static/sortable.min.js?v=1.15.6"></script>
+<script>
+// 「進行中」の列をドラッグ＆ドロップで並べ替える。離したら順番を保存する（失敗したら元の順に戻す）
+(function () {
+  var list = document.getElementById('doing-list');
+  if (!list || typeof Sortable === 'undefined' || list.querySelectorAll('.task-card').length < 2) return;
+  var before = null;
+  var sortable = Sortable.create(list, {
+    draggable: '.task-card', animation: 150, ghostClass: 'task-ghost',
+    forceFallback: true, fallbackTolerance: 5,     // ブラウザ標準のドラッグを使わない（リンクのドラッグと混ざらない。PC とスマホで同じ動き）
+    filter: 'button', preventOnFilter: false,
+    delay: 200, delayOnTouchOnly: true,            // スマホは長押しでつかむ（普通のスクロールを邪魔しない）
+    onStart: function () { before = sortable.toArray(); },
+    onEnd: function (ev) {
+      if (ev.oldIndex === ev.newIndex) return;
+      var ids = sortable.toArray().map(Number);
+      fetch('/tasks/reorder', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                               body: JSON.stringify({ids: ids})})
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); })
+        .catch(function (e) { sortable.sort(before); alert('並べ替えを保存できませんでした（' + e.message + '）'); });
+    }
+  });
+})();
+</script>
 {% endblock %}

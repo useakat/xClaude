@@ -816,6 +816,7 @@ routes = [
     Route("/tasks/{task_id:int}", tasks.edit_form),
     Route("/tasks/{task_id:int}", tasks.save, methods=["POST"]),
     Route("/tasks/{task_id:int}/move", tasks.move, methods=["POST"]),
+    Route("/tasks/reorder", tasks.reorder, methods=["POST"]),
     Route("/tasks/{task_id:int}/delete", tasks.delete, methods=["POST"]),
     Route("/api/nb/tasks", tasks.api_list),                               # タスクの API（X-NB-Token 認証）
     Route("/api/nb/tasks", tasks.api_create, methods=["POST"]),

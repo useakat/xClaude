@@ -15,7 +15,8 @@
   priority          優先順位（1 が最優先。0 = なし）。output企画Bot などが付け、列の中の並びに使う
   priority_by       順位を付けた人。yohn（画面で付けた）なら、API からは順位を変えられない（Bot が上書きしない）。
                     画面で順位を空にすると '' に戻り、また API から付けられる
-  position          列の中の並び順（追加順。並びの最後の決め手）
+  position          列の中の並び順（追加順。並びの最後の決め手）。「進行中」の列だけは、これが手で決めた順になる
+                    （画面のドラッグ＆ドロップで入れ替える。進行中に移したタスクは最後に入る）
   done_at           完了にした日時（完了の列は直近 DONE_DAYS 日だけ表示する）
 
 画面（Caddy の Basic 認証の内側）:
@@ -23,13 +24,14 @@
   GET /tasks/new  POST /tasks    追加
   GET|POST /tasks/{id}           編集
   POST /tasks/{id}/move          列の移動
+  POST /tasks/reorder            「進行中」の列の並べ替え（{"ids": [上から順の番号]}）
   POST /tasks/{id}/delete        削除（画面からだけ）
 
 API（X-NB-Token 認証。中継 API と同じトークン。/api/nb/ の下なので Basic 認証は外れる）:
   GET  /api/nb/tasks?status=&project=   一覧（完了は status=done を指定したときだけ返す）
   POST /api/nb/tasks                    追加。uid が同じタスクがあれば上書き（完了済みなら開き直す）
   POST /api/nb/tasks/{id}               状態・期限・優先順位の変更と、メモへの追記（note）
-列の中の並び（完了以外）: 期限切れ → 優先順位 → 期限が近い順 → 追加順。
+列の中の並び（やる・待ち）: 期限切れ → 優先順位 → 期限が近い順 → 追加順。進行中: 手で決めた順。
 トークンが漏れたときの被害を小さくするため、API では削除できない。長さと件数に上限を付ける。
 """
 import os
@@ -174,10 +176,13 @@ def get(con, task_id: int):
 
 
 def listing(con, status: str = "", project: str = "", with_done: bool = True):
-    """完了以外は 期限切れ → 優先順位 → 期限が近い順 → 追加順。完了は新しく完了した順で、直近 DONE_DAYS 日だけ。"""
+    """やる・待ちは 期限切れ → 優先順位 → 期限が近い順 → 追加順。進行中は手で決めた順（position）。
+    完了は新しく完了した順で、直近 DONE_DAYS 日だけ。"""
     today = datetime.now(db.JST).strftime("%Y-%m-%d")
 
     def order(t):
+        if t["status"] == "doing":
+            return (0, 0, False, "")          # 並べ替えは安定なので、SQL の position 順が残る
         if t["due_date"] and t["due_date"] < today:
             return (0, 0, False, t["due_date"])
         return (1, t["priority"] or MAX_PRIORITY + 1, not t["due_date"], t["due_date"])
@@ -223,6 +228,9 @@ def update(con, task_id: int, v: dict, by: str = ""):
     if "status" in v and v["status"] != cur["status"]:
         sets.append("done_at=?")
         args.append(db.now_jst() if v["status"] == "done" else "")
+        if v["status"] == "doing":            # 進行中に移したタスクは、列の最後に入れる
+            sets.append("position=?")
+            args.append(con.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM tasks").fetchone()[0])
     if "priority" in v and v["priority"] != cur["priority"]:
         sets.append("priority_by=?")
         args.append(by if v["priority"] else "")
@@ -357,6 +365,28 @@ async def move(request: Request):
     finally:
         con.close()
     return RedirectResponse(_back(form), status_code=303)
+
+
+async def reorder(request: Request):
+    """「進行中」の並べ替え。渡された番号のタスクが持つ position を、新しい順に配り直す
+    （絞り込み中に並べ替えても、表示されていないタスクとの前後は変わらない）。"""
+    body = await _json_body(request)
+    ids = (body or {}).get("ids")
+    if not isinstance(ids, list) or not ids or len(ids) > MAX_OPEN or len(set(ids)) != len(ids) \
+            or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+        return _bad("invalid ids")
+    con = _connect()
+    try:
+        marks = ",".join("?" * len(ids))
+        rows = con.execute(f"SELECT id, position FROM tasks WHERE status='doing' AND id IN ({marks})", ids).fetchall()
+        if len(rows) != len(ids):
+            return _bad("進行中でないタスクが含まれています。画面を読み込み直してください", 409)
+        for task_id, pos in zip(ids, sorted(r["position"] for r in rows)):
+            con.execute("UPDATE tasks SET position=? WHERE id=?", (pos, task_id))
+        con.commit()
+    finally:
+        con.close()
+    return JSONResponse({"ok": True})
 
 
 async def delete(request: Request):
