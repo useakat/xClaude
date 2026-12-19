@@ -113,3 +113,4 @@ dialog#scrap-dialog .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top
 .task-body { margin-top: 4px; white-space: pre-wrap; line-height: 1.35; }
 .task-move { display:flex; flex-wrap:wrap; gap: 6px; margin-top: 8px; }
 @media (max-width: 800px) { .kanban { grid-template-columns: 1fr; } .kanban-col { min-height: 0; } }
+.task-card .prio { background: var(--fg); color: var(--bg); font-weight:700; padding: 0 6px; border-radius: 4px; }

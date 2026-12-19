@@ -15,6 +15,7 @@
       <select name="project">{% for k, l in projects.items() %}<option value="{{ k }}" {% if task.project == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
     </label>
     <label>期限 <small>（任意）</small> <input type="date" name="due_date" value="{{ task.due_date }}"></label>
+    <label>優先順位 <small>（任意。1 が最優先）</small> <input type="text" name="priority" inputmode="numeric" value="{{ task.priority or '' }}"></label>
   </div>
   <label>メモ
     <textarea name="body" rows="10">{{ task.body }}</textarea>
@@ -35,7 +36,8 @@
 </form>
 
 {% if task.id %}
-<p class="muted"><small>追加: {{ task.created_at }}（{{ task.source or '—' }}）／更新: {{ task.updated_at }}{% if task.uid %}／uid: {{ task.uid }}{% endif %}</small></p>
+<p class="muted"><small>追加: {{ task.created_at }}（{{ task.source or '—' }}）／更新: {{ task.updated_at }}{% if task.uid %}／uid: {{ task.uid }}{% endif %}{% if task.priority %}／順位を付けた人: {{ task.priority_by or '—' }}{% endif %}</small></p>
+<p class="muted"><small>ここで優先順位を変えると、Bot はその順位を上書きしません。空にして保存すると、また Bot が順位を付けます。</small></p>
 <form method="post" action="/tasks/{{ task.id }}/delete" class="danger" onsubmit="return confirm('このタスクを削除しますか？')">
   <button type="submit" class="btn danger">このタスクを削除</button>
 </form>

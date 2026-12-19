@@ -20,6 +20,7 @@
     <article class="task-card{% if t.overdue %} overdue{% endif %}" style="--pc: {{ t.color }}">
       <a class="task-title" href="/tasks/{{ t.id }}">{{ t.title }}</a>
       <div class="task-meta">
+        {% if t.priority and c.key != 'done' %}<small class="prio" title="{{ 'よーんが付けた順位' if t.priority_by == 'yohn' else (t.priority_by ~ ' が付けた順位') }}">優先 {{ t.priority }}</small>{% endif %}
         <small class="proj">{{ t.project_label }}</small>
         {% if t.overdue %}<small class="due-over">期限切れ {{ t.due_date[5:] }}</small>
         {% elif t.due_date %}<small class="muted">期限 {{ t.due_date[5:] }}</small>{% endif %}

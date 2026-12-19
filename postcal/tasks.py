@@ -12,7 +12,10 @@
   session_url / url Claude のセッション・外部リンク（空 = なし）
   source            誰が積んだか（画面 = yohn。API は呼び出し側が名乗る）
   uid               自動登録の重複防止キー（空 = なし。同じ uid の追加は上書きになる）
-  position          列の中の並び順（小さいほど上。今は追加順。ドラッグ対応のときに使う）
+  priority          優先順位（1 が最優先。0 = なし）。output企画Bot などが付け、列の中の並びに使う
+  priority_by       順位を付けた人。yohn（画面で付けた）なら、API からは順位を変えられない（Bot が上書きしない）。
+                    画面で順位を空にすると '' に戻り、また API から付けられる
+  position          列の中の並び順（追加順。並びの最後の決め手）
   done_at           完了にした日時（完了の列は直近 DONE_DAYS 日だけ表示する）
 
 画面（Caddy の Basic 認証の内側）:
@@ -25,7 +28,8 @@
 API（X-NB-Token 認証。中継 API と同じトークン。/api/nb/ の下なので Basic 認証は外れる）:
   GET  /api/nb/tasks?status=&project=   一覧（完了は status=done を指定したときだけ返す）
   POST /api/nb/tasks                    追加。uid が同じタスクがあれば上書き（完了済みなら開き直す）
-  POST /api/nb/tasks/{id}               状態・期限の変更と、メモへの追記（note）
+  POST /api/nb/tasks/{id}               状態・期限・優先順位の変更と、メモへの追記（note）
+列の中の並び（完了以外）: 期限切れ → 優先順位 → 期限が近い順 → 追加順。
 トークンが漏れたときの被害を小さくするため、API では削除できない。長さと件数に上限を付ける。
 """
 import os
@@ -79,18 +83,26 @@ CREATE TABLE IF NOT EXISTS tasks (
   source TEXT NOT NULL DEFAULT '',
   uid TEXT NOT NULL DEFAULT '',
   position INTEGER NOT NULL DEFAULT 0,
+  priority INTEGER NOT NULL DEFAULT 0,
+  priority_by TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   done_at TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS tasks_uid ON tasks(uid);
 """
-FIELDS = ("title", "body", "status", "project", "due_date", "post_id", "memo_id", "session_url", "url")
+FIELDS = ("title", "body", "status", "project", "due_date", "post_id", "memo_id", "session_url", "url", "priority")
+MAX_PRIORITY = 99
 
 
 def _connect():
     con = db.connect()
     con.executescript(SCHEMA)
+    cols = {r[1] for r in con.execute("PRAGMA table_info(tasks)")}   # 後付けの列（既存の DB 用）
+    if "priority" not in cols:
+        con.execute("ALTER TABLE tasks ADD COLUMN priority INTEGER NOT NULL DEFAULT 0")
+        con.execute("ALTER TABLE tasks ADD COLUMN priority_by TEXT NOT NULL DEFAULT ''")
+        con.commit()
     return con
 
 
@@ -133,6 +145,13 @@ def clean(d: dict, partial: bool = False):
                 out[k] = max(0, int(d[k] or 0))
             except (TypeError, ValueError):
                 errors.append(f"{k} は数字で入れてください")
+    if has("priority"):
+        try:
+            out["priority"] = int(str(d["priority"]).strip() or 0)
+            if not 0 <= out["priority"] <= MAX_PRIORITY:
+                raise ValueError
+        except (TypeError, ValueError):
+            errors.append(f"優先順位は 1〜{MAX_PRIORITY} の数字で入れてください（空 = なし）")
     if has("session_url"):
         v = str(d["session_url"]).strip()
         if v and not SESSION_URL_RE.match(v):
@@ -155,7 +174,13 @@ def get(con, task_id: int):
 
 
 def listing(con, status: str = "", project: str = "", with_done: bool = True):
-    """完了以外は期限が近い順（期限なしは後ろ。同じなら追加順）。完了は新しく完了した順で、直近 DONE_DAYS 日だけ。"""
+    """完了以外は 期限切れ → 優先順位 → 期限が近い順 → 追加順。完了は新しく完了した順で、直近 DONE_DAYS 日だけ。"""
+    today = datetime.now(db.JST).strftime("%Y-%m-%d")
+
+    def order(t):
+        if t["due_date"] and t["due_date"] < today:
+            return (0, 0, False, t["due_date"])
+        return (1, t["priority"] or MAX_PRIORITY + 1, not t["due_date"], t["due_date"])
     cutoff = (datetime.now(db.JST) - timedelta(days=DONE_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
     sql, args = "SELECT * FROM tasks WHERE (status!='done' OR done_at>=?)", [cutoff]
     if status:
@@ -167,26 +192,28 @@ def listing(con, status: str = "", project: str = "", with_done: bool = True):
         sql += " AND project=?"
         args.append(project)
     rows = [_row(r) for r in con.execute(sql + " ORDER BY position, id", args)]
-    return (sorted((t for t in rows if t["status"] != "done"), key=lambda t: (not t["due_date"], t["due_date"]))
+    return (sorted((t for t in rows if t["status"] != "done"), key=order)
             + sorted((t for t in rows if t["status"] == "done"), key=lambda t: t["done_at"], reverse=True))
 
 
 def insert(con, v: dict, source: str = "", uid: str = "") -> int:
     ts = db.now_jst()
     status = v.get("status", "todo")
+    priority = v.get("priority", 0)
     pos = con.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM tasks").fetchone()[0]
     cur = con.execute(
         "INSERT INTO tasks (title, body, status, project, due_date, post_id, memo_id, session_url, url, source, uid, "
-        "position, created_at, updated_at, done_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "position, created_at, updated_at, done_at, priority, priority_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (v["title"], v.get("body", ""), status, v.get("project", "other"), v.get("due_date", ""),
          v.get("post_id", 0), v.get("memo_id", 0), v.get("session_url", ""), v.get("url", ""), source, uid,
-         pos, ts, ts, ts if status == "done" else ""))
+         pos, ts, ts, ts if status == "done" else "", priority, source if priority else ""))
     con.commit()
     return cur.lastrowid
 
 
-def update(con, task_id: int, v: dict):
-    """v に入っている項目だけ書き換える。状態が変わったら done_at を合わせる。"""
+def update(con, task_id: int, v: dict, by: str = ""):
+    """v に入っている項目だけ書き換える。状態が変わったら done_at を合わせる。
+    優先順位が変わったら、付けた人（by）を priority_by に残す（順位を外したときは空に戻す）。"""
     cur = get(con, task_id)
     sets, args = [], []
     for k in FIELDS:
@@ -196,6 +223,9 @@ def update(con, task_id: int, v: dict):
     if "status" in v and v["status"] != cur["status"]:
         sets.append("done_at=?")
         args.append(db.now_jst() if v["status"] == "done" else "")
+    if "priority" in v and v["priority"] != cur["priority"]:
+        sets.append("priority_by=?")
+        args.append(by if v["priority"] else "")
     sets.append("updated_at=?")
     args.append(db.now_jst())
     con.execute(f"UPDATE tasks SET {', '.join(sets)} WHERE id=?", args + [task_id])
@@ -247,7 +277,8 @@ async def board(request: Request):
 
 def _empty() -> dict:
     return {"id": None, "title": "", "body": "", "status": "todo", "project": "other", "due_date": "", "post_id": 0,
-            "memo_id": 0, "session_url": "", "url": "", "source": "", "uid": "", "created_at": "", "updated_at": ""}
+            "memo_id": 0, "session_url": "", "url": "", "source": "", "uid": "", "created_at": "", "updated_at": "",
+            "priority": 0, "priority_by": ""}
 
 
 def _form(request: Request, task: dict, errors=(), status_code: int = 200):
@@ -299,7 +330,7 @@ async def save(request: Request):
             task_id = int(raw_id)
             if not get(con, task_id):
                 return PlainTextResponse("not found", status_code=404)
-            update(con, task_id, v)
+            update(con, task_id, v, by="yohn")
         else:
             task_id = insert(con, v, source="yohn")
     finally:
@@ -388,11 +419,13 @@ async def api_create(request: Request):
     con = _connect()
     try:
         old = _row(con.execute("SELECT * FROM tasks WHERE uid=? ORDER BY id DESC LIMIT 1", (uid,)).fetchone()) if uid else None
+        locked = False
         if old:
             # 同じ uid: 内容を上書きする。状態は指定があればそれ、無ければそのまま（完了済みなら開き直す）
             if "status" not in v and old["status"] == "done":
                 v["status"] = "todo"
-            update(con, old["id"], v)
+            locked = _drop_locked_priority(old, v)
+            update(con, old["id"], v, by=source)
             task_id, created = old["id"], False
         else:
             n = con.execute("SELECT COUNT(*) FROM tasks WHERE status!='done'").fetchone()[0]
@@ -402,7 +435,15 @@ async def api_create(request: Request):
         task = get(con, task_id)
     finally:
         con.close()
-    return JSONResponse({"created": created, "task": task})
+    return JSONResponse({"created": created, "task": task, "priority_locked": locked})
+
+
+def _drop_locked_priority(cur: dict, v: dict) -> bool:
+    """よーんが画面で付けた順位は、API からは変えない。変えようとしていたら v から外して True を返す。"""
+    if "priority" in v and cur["priority_by"] == "yohn" and v["priority"] != cur["priority"]:
+        del v["priority"]
+        return True
+    return False
 
 
 async def api_update(request: Request):
@@ -413,7 +454,7 @@ async def api_update(request: Request):
     if body is None:
         return _bad("bad request body")
     task_id = int(request.path_params["task_id"])
-    v, errors = clean({k: body.get(k) for k in ("status", "due_date") if k in body}, partial=True)
+    v, errors = clean({k: body.get(k) for k in ("status", "due_date", "priority") if k in body}, partial=True)
     note = body.get("note")
     if note is not None and (not isinstance(note, str) or not note.strip() or len(note) > MAX_NOTE):
         errors.append(f"note は 1〜{MAX_NOTE} 字です")
@@ -421,6 +462,9 @@ async def api_update(request: Request):
         return _bad(" / ".join(errors))
     if not v and note is None:
         return _bad("nothing to update")
+    source = str(body.get("source") or "api").strip()
+    if not SOURCE_RE.match(source):
+        return _bad("invalid source")
     con = _connect()
     try:
         cur = get(con, task_id)
@@ -431,8 +475,9 @@ async def api_update(request: Request):
             v["body"] = ((cur["body"].rstrip() + "\n\n") if cur["body"].strip() else "") + f"[{stamp}] {note.strip()}"
             if len(v["body"]) > MAX_BODY:
                 return _bad("body too long")
-        update(con, task_id, v)
+        locked = _drop_locked_priority(cur, v)
+        update(con, task_id, v, by=source)
         task = get(con, task_id)
     finally:
         con.close()
-    return JSONResponse({"task": task})
+    return JSONResponse({"task": task, "priority_locked": locked})
