@@ -51,11 +51,12 @@ templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
 STATUS = {"todo": "やる", "doing": "進行中", "waiting": "待ち", "done": "完了"}
 PROJECTS = {
     "W001": "X 長文", "W002": "有料 note", "W003": "ワンポイント", "W007": "販促", "W009": "ライト note",
-    "z01": "短文", "rewrite": "リライト", "infra": "インフラ", "other": "その他",
+    "z01": "短文", "rewrite": "リライト", "infra": "インフラ", "ops": "運営", "other": "その他",
 }
 # カードの色（プロジェクトごと。左の帯とラベルに使う）。無い区分は EXTRA_COLORS から名前で決める
 PROJECT_COLORS = {"W001": "#1d6fd6", "W002": "#d6336c", "W003": "#2f9e44", "W007": "#f08c00", "W009": "#9c36b5",
-                  "z01": "#0c8599", "rewrite": "#a0522d", "infra": "#7a8590", "other": "#b0b7be"}
+                  "z01": "#0c8599", "rewrite": "#a0522d", "infra": "#7a8590", "ops": "#5f3dc4",
+                  "other": "#b0b7be"}
 EXTRA_COLORS = ("#5f3dc4", "#c2255c", "#5c940d", "#e8590c", "#1098ad", "#364fc7")
 DONE_DAYS = 14           # 完了の列に出す日数
 MAX_TITLE = 200
