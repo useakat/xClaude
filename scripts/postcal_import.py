@@ -41,6 +41,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import uuid
 from datetime import datetime, timedelta
@@ -272,13 +273,21 @@ def save_state(state: dict):
 
 # ---------------- git ----------------
 
+PULL_RETRY_WAIT = 8   # 秒
+
 def git_pull() -> bool:
-    r = subprocess.run(["git", "pull", "--ff-only", "--quiet"], cwd=ROOT, capture_output=True, text=True)
+    cmd = ["git", "pull", "--ff-only", "--quiet"]
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    if r.returncode != 0:
+        # 別の git（手作業の fetch・push など）と重なると一時的に失敗する。少し待って 1 回だけやり直す
+        log(f"git pull 失敗 → {PULL_RETRY_WAIT} 秒後にやり直す: {(r.stderr or r.stdout).strip()[-200:]}")
+        time.sleep(PULL_RETRY_WAIT)
+        r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     if r.returncode != 0:
         err = (r.stderr or r.stdout).strip()
         log(f"⚠ git pull 失敗（既存ファイルのみ取り込む）: {err[-400:]}")
         notify("【postcal-import】git pull 失敗",
-               f"postcal_import.py の git pull --ff-only が失敗しました。\n\n{err[-800:]}\n\n"
+               f"postcal_import.py の git pull --ff-only が、やり直しても失敗しました。\n\n{err[-800:]}\n\n"
                f"手元で rebase/解消が要ります（VPS: {ROOT}）。")
         return False
     return True
