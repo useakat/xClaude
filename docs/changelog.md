@@ -7,6 +7,10 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 
 ---
 
+## 2026-12-24
+
+- **CLAUDE.md に略語コマンド（cr / cf / cc）を追加** — よーんが `cr`・`cf`・`cc` とだけ書いたら、check-reader／check-fact-lim／check-critic を1回かけ、指摘と修正案を表で示す（改稿ループは回さず、本文は書き換えない）。[→報告書](../reports/20261224_claude_md_shortcut_cr_cf_cc/)
+
 ## 2026-12-22
 
 - **postcal の取り込みで `git pull` が失敗したら、8 秒後に 1 回やり直す** — VPS での commit・push と取り込みが重なると、pull が一時的に失敗して通知メールが届いていた。やり直しで成功したらメールは送らず、やり直しても失敗したときだけ送る。[→報告書](../reports/20261222_postcal_import_pull_retry/)
