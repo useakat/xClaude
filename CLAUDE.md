@@ -191,6 +191,14 @@ xClaude/
 | `cf` | `/check-fact-lim`（その原稿の notebook を根拠にしたファクトチェック。notebook が無ければ `/check-fact`） |
 | `cc` | `/check-critic`（知識ある読者チェック。指摘は裏取りの要否も添える） |
 
+### 略語コマンド（commit & push）
+よーんが `cp` と書いたら、**このセッションで作成・変更したファイルを commit して master に push してよい**という明示の承認として扱う（禁止事項の「確認を得てから commit & push」を満たす）。
+
+- 対象は、このセッションで作成・変更したファイルだけ。パスを明示して add し、作業ツリーにある他の変更は含めない
+- push の前に `git fetch origin master` → `git rebase origin/master` で最新を取り込む。push 先は master のみ
+- 完了したら、push 先ブランチ名（master）と、コミットに含めたファイルを報告する
+- 未コミットの変更が無ければ、その旨だけを伝える
+
 ## 優先順位
 1. 正確さ
 2. スピード
