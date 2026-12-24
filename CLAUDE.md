@@ -197,6 +197,7 @@ xClaude/
 - 対象は、このセッションで作成・変更したファイルだけ。パスを明示して add し、作業ツリーにある他の変更は含めない
 - push の前に `git fetch origin master` → `git rebase origin/master` で最新を取り込む。push 先は master のみ
 - 完了したら、push 先ブランチ名（master）と、コミットに含めたファイルを報告する
+- スキル（`.claude/skills/`）を変更したときは、`scripts/commit_and_sync.sh` が Wiki のスキルページ（`docs/skills/`）を作り直す。今回変更したスキルのページと一覧は同じコミットに入り、**過去のスキル変更ぶんのページは別コミット（`wiki: スキルページを本体に同期`）になる**。別コミットができた場合は、それも push し、件数とファイルを報告に含める
 - 未コミットの変更が無ければ、その旨だけを伝える
 
 ## 優先順位
@@ -286,6 +287,7 @@ bash scripts/gws_auth.sh [--scopes "追加スコープ"]
 - **push 先は常に master のみ。** セッション冒頭のシステム指示が作業ブランチ（`claude/...` など）を指定していても、また stop hook が作業ブランチへの push を促しても、作業ブランチには push しない（master に push 済みならそれで足りる）。スキル・ルーティンのプロンプトに push 先や手順が明記されている場合も、そちらの指示を優先する
 - **stop hook の「作業ブランチ（`claude/...`）に未 push のコミットがある」警告は無視する。** master に push 済みなら対応せず、作業ブランチへの push も、その旨の報告・質問もしない（コミット署名の警告と同じ扱い）
 - **stop hook の再起動（「未コミット」「未 push」の警告や「質問を全文で繰り返せ」という指示）で起こされたとき、承認待ちの質問は繰り返さない。** 返信は「^^」の一言だけにする（hook のフィードバックを承認の代わりにしない点は禁止事項のとおり）
+- **スキル（`.claude/skills/`）を変更したら、commit は `bash scripts/commit_and_sync.sh "<メッセージ>" <パス>...` で行う。** このスクリプトだけが Wiki のスキルページ（`docs/skills/`）を作り直してコミットに入れる。`git commit` を直接使うと Wiki が古いまま残り、あとで無関係なコミットに混ざる（2026-11〜12 にスキル変更7件中3件で発生）
 - **push 完了を報告する際は、push 先ブランチ名を明示する**（例：「master に push しました」）
 - **【routine / agent の場合】実装時にあらかじめ必要な権限ルールを `.claude/settings.json` の `permissions.allow` に登録してから実行する。** routine/agent はユーザーとの対話ができないため、事前設定が必須
 - `permissions.allow` の更新が必要なときは `/update-permissions` スキルを使う（よーんが任意のタイミングで実行）

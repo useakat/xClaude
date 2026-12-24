@@ -40,13 +40,27 @@ else
   git add -A
 fi
 
-# スキル（.claude/skills/）の変更を含むコミットでは、Wiki のスキルページを生成して同じコミットに入れる。
+# スキル（.claude/skills/）の変更を含むコミットでは、Wiki のスキルページを生成する。
 # PostToolUse hook は「git -C …xClaude commit」の形でしか発火せず、このスクリプト経由のコミットでは
 # ページが作られなかった。hook は生成するだけでコミットもしないため、ここで両方を行う（2026-12-10）。
+#
+# 生成は全スキルぶん行うが、コミットは 2 つに分ける（2026-12-24）:
+#   1. 今回のコミット … 今回変更したスキルのページ・一覧（index.md）・metadata.yaml だけを足す
+#   2. 別コミット     … 残りのページ（過去のスキル変更で Wiki が追いついていなかったぶん）
+# 以前は docs/skills をまるごと今回のコミットに足していたため、指定していないファイルが
+# 入り、報告と実態がずれた（hook-post 新設時に check-critic など 3 ページが混ざった）。
+WIKI_SYNC=0
 if git diff --cached --name-only | grep -q '^\.claude/skills/'; then
   echo "📚 スキルの変更を含むため、Wiki のスキルページを生成します"
+  mapfile -t CHANGED_SKILLS < <(git diff --cached --name-only \
+    | sed -n 's|^\.claude/skills/\([^/]*\)/.*|\1|p' | sort -u)
   if python3 "$REPO_ROOT/scripts/update_wiki_skills.py" >/dev/null 2>&1; then
-    git add -- docs/skills .claude/skills/metadata.yaml
+    WIKI_SYNC=1
+    for s in "${CHANGED_SKILLS[@]}"; do
+      [ -e "docs/skills/$s.md" ] && git add -- "docs/skills/$s.md"
+    done
+    [ -e docs/skills/index.md ] && git add -- docs/skills/index.md
+    git add -- .claude/skills/metadata.yaml
   else
     echo "⚠ Wiki のスキルページの生成に失敗しました（コミットは続けます）"
   fi
@@ -69,6 +83,40 @@ else
   git commit -m "$COMMIT_MSG
 
 Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
+fi
+
+# 今回のスキルと関係のない Wiki ページの差分は、別コミットにする。
+# スキル本体に未コミットの変更があるスキルは対象から外す（別セッションが編集中の内容が
+# Wiki にだけ先に入るのを防ぐ。そのページは、本体がコミットされるときに一緒に入る）。
+if [ "$WIKI_SYNC" = 1 ]; then
+  REST=()
+  SKIPPED=()
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    name=$(basename "$f" .md)
+    if [ "$name" != "index" ] && [ -n "$(git status --porcelain -- ".claude/skills/$name")" ]; then
+      SKIPPED+=("$f")
+      continue
+    fi
+    REST+=("$f")
+  done < <(git ls-files -m -o --exclude-standard -- docs/skills)
+
+  if [ ${#REST[@]} -gt 0 ]; then
+    git add -- "${REST[@]}"
+    echo "📚 過去のスキル変更ぶんの Wiki ページを別コミットにします:"
+    printf '     %s\n' "${REST[@]}"
+    git commit -m "wiki: スキルページを本体に同期（過去の変更ぶん）
+
+今回のコミットで変更したスキルとは別の、Wiki が本体に追いついていなかったページ。
+commit_and_sync.sh が自動で分けたコミット。
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
+    echo "✓ 別コミット完了（Wiki の同期・${#REST[@]} 件）"
+  fi
+  if [ ${#SKIPPED[@]} -gt 0 ]; then
+    echo "ℹ スキル本体が未コミットのため、次の Wiki ページはコミットしていません:"
+    printf '     %s\n' "${SKIPPED[@]}"
+  fi
 fi
 
 echo "✓ コミット完了（push は git push origin HEAD:master で行う）"
