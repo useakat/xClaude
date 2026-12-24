@@ -12,6 +12,7 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 - **CLAUDE.md に略語コマンド（cr / cf / cc）を追加** — よーんが `cr`・`cf`・`cc` とだけ書いたら、check-reader／check-fact-lim／check-critic を1回かけ、指摘と修正案を表で示す（改稿ループは回さず、本文は書き換えない）。[→報告書](../reports/20261224_claude_md_shortcut_cr_cf_cc/)
 - **X 投稿の冒頭フックを作り直すスキル `hook-post` を新設** — 本文がある状態で、型を分けて10案 → 対話で絞る → 候補を読者役に1案ずつ読ませて確定。`--auto` で案出しから選定まで自動（3案とも外れたら最大5回出し直し）。本文は書き換えない。[→報告書](../reports/20261224_skill_hook_post/)
 - **CLAUDE.md に略語コマンド `cp`（commit & push）を追加** — よーんが `cp` と書いたら、このセッションで作成・変更したファイルを commit して master に push してよい、という明示の承認として扱う（パスを明示し、他の変更は含めない）。[→報告書](../reports/20261224_claude_md_shortcut_cp/)
+- **`commit_and_sync.sh` で、今回のスキル以外の Wiki ページを別コミットに分ける** — スキルを commit すると過去のスキル変更ぶんの Wiki ページまで混ざっていたのを、別コミット（`wiki: スキルページを本体に同期`）に分離。漏れの原因（スクリプトを通さない commit）を調べ、CLAUDE.md にスキル変更時の commit 方法を追記。[→報告書](../reports/20261224_commit_and_sync_split_wiki_commit/)
 
 ## 2026-12-22
 
