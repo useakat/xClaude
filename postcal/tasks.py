@@ -31,7 +31,7 @@ API（X-NB-Token 認証。中継 API と同じトークン。/api/nb/ の下な�
   GET  /api/nb/tasks?status=&project=   一覧（完了は status=done を指定したときだけ返す）
   POST /api/nb/tasks                    追加。uid が同じタスクがあれば上書き（完了済みなら開き直す）
   POST /api/nb/tasks/{id}               状態・期限・優先順位の変更と、メモへの追記（note）
-列の中の並び（やる・待ち）: 期限切れ → 優先順位 → 期限が近い順 → 追加順。進行中: 手で決めた順。
+列の中の並び（やる・保留）: 期限切れ → 優先順位 → 期限が近い順 → 追加順。進行中: 手で決めた順。
 トークンが漏れたときの被害を小さくするため、API では削除できない。長さと件数に上限を付ける。
 """
 import os
@@ -48,7 +48,7 @@ from . import db, nbapi
 HERE = os.path.dirname(os.path.abspath(__file__))
 templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
 
-STATUS = {"todo": "やる", "doing": "進行中", "waiting": "待ち", "done": "完了"}
+STATUS = {"todo": "やる", "doing": "進行中", "waiting": "保留", "done": "完了"}
 PROJECTS = {
     "W001": "X 長文", "W002": "有料 note", "W003": "ワンポイント", "W007": "販促", "W009": "ライト note",
     "z01": "短文", "rewrite": "リライト", "infra": "インフラ", "ops": "運営", "other": "その他",
@@ -177,7 +177,7 @@ def get(con, task_id: int):
 
 
 def listing(con, status: str = "", project: str = "", with_done: bool = True):
-    """やる・待ちは 期限切れ → 優先順位 → 期限が近い順 → 追加順。進行中は手で決めた順（position）。
+    """やる・保留は 期限切れ → 優先順位 → 期限が近い順 → 追加順。進行中は手で決めた順（position）。
     完了は新しく完了した順で、直近 DONE_DAYS 日だけ。"""
     today = datetime.now(db.JST).strftime("%Y-%m-%d")
 

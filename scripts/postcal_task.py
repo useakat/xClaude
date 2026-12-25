@@ -31,7 +31,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOKEN_PATH = os.path.join(ROOT, "postcal", "data", "nb_relay_token")
 LOCAL_URL = "http://127.0.0.1:8787"
 STATUSES = ("todo", "doing", "waiting", "done")
-LABELS = {"todo": "やる", "doing": "進行中", "waiting": "待ち", "done": "完了"}
+LABELS = {"todo": "やる", "doing": "進行中", "waiting": "保留", "done": "完了"}
 
 
 def _endpoint():
