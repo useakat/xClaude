@@ -31,7 +31,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
 
-from . import db, kinds, nbapi, relayapi, tasks
+from . import db, kinds, nbapi, reads, relayapi, tasks
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
@@ -821,6 +821,15 @@ routes = [
     Route("/api/nb/tasks", tasks.api_list),                               # タスクの API（X-NB-Token 認証）
     Route("/api/nb/tasks", tasks.api_create, methods=["POST"]),
     Route("/api/nb/tasks/{task_id:int}", tasks.api_update, methods=["POST"]),
+    Route("/reads", reads.index),                                         # あとで読む（postcal/reads.py）
+    Route("/reads/new", reads.new_form),
+    Route("/reads", reads.create, methods=["POST"]),
+    Route("/reads/thumb/{name}", reads.thumb),
+    Route("/reads/{read_id:int}", reads.edit_form),
+    Route("/reads/{read_id:int}", reads.update, methods=["POST"]),
+    Route("/reads/{read_id:int}/delete", reads.delete, methods=["POST"]),
+    Route("/api/nb/reads", reads.api_list),                               # あとで読むの API（X-NB-Token 認証）
+    Route("/api/nb/reads", reads.api_create, methods=["POST"]),
     Route("/import", import_now, methods=["POST"]),
     Route("/routines/{key}/run", run_routine, methods=["POST"]),
     Route("/api/nb/jobs", nbapi.create_job, methods=["POST"]),             # NotebookLM 中継（X-NB-Token 認証）

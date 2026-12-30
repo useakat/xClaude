@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ 'ページ #' ~ item.id if item.id else 'ページを追加' }} — postcal{% endblock %}
+{% block body %}
+<div class="month-nav"><h1>{{ 'ページ #' ~ item.id if item.id else 'ページを追加' }}</h1><a href="/reads">‹ あとで読む</a></div>
+{% if errors %}<div class="errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+
+<form method="post" action="{{ '/reads/' ~ item.id if item.id else '/reads' }}" class="postform">
+  {% if item.id %}
+  <p><a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.url }}</a></p>
+  {% if item.image %}<p><img class="read-form-thumb" src="/reads/thumb/{{ item.image }}" alt=""></p>{% endif %}
+  {% else %}
+  <label>URL <input type="url" name="url" value="{{ item.url }}" required maxlength="2000" class="wide"></label>
+  {% endif %}
+  <label>タイトル <small>{{ '' if item.id else '（空なら、ページから自動で取ります）' }}</small>
+    <input type="text" name="title" value="{{ item.title }}" maxlength="300" class="wide"></label>
+  <fieldset>
+    <legend>タグ</legend>
+    <div class="read-tags">
+      {% for t in known %}<label class="read-check"><input type="checkbox" name="tag" value="{{ t }}" {% if t in item.tags %}checked{% endif %}> {{ t }}</label>{% endfor %}
+    </div>
+    <label>新しいタグ <small>（空白で区切る）</small> <input type="text" name="new_tags" value=""></label>
+  </fieldset>
+  <label>メモ <small>（任意）</small>
+    <textarea name="note" rows="3" maxlength="2000">{{ item.note }}</textarea>
+  </label>
+  <div class="actions">
+    <button type="submit" class="btn primary">{{ '保存' if item.id else '追加' }}</button>
+    <a class="btn" href="/reads">戻る</a>
+  </div>
+</form>
+
+{% if item.id %}
+<p class="muted"><small>追加: {{ item.created_at }}（{{ item.source or '—' }}）</small></p>
+<form method="post" action="/reads/{{ item.id }}/delete" class="danger" onsubmit="return confirm('このページを削除しますか？')">
+  <button type="submit" class="btn danger">読んだ（削除）</button>
+</form>
+{% endif %}
+{% endblock %}
