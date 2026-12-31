@@ -151,34 +151,47 @@ note を読みたくなる導入1文と [note URL]
     - **モードC**: 新規に作らず、`funnel-brief.md` の `## セルフリプ` 確定文面を使う。`[note URL]` は **note 公開後の実 URL に差し替える**（未公開なら `[note URL]` のまま残す）。
 12. **保存**: 本編・セルフリプ・ハッシュタグを `output/index.md` に保存する。
 13. **ネタのステータス更新（モードAのみ）**: 使用した【選定ネタ】の L列を「使用済み」に更新する（`sheets_update_values`、対象は【行番号】の L列）。
-14. **X投稿用メール下書き作成**: 確定した本編と添付画像を、**X長文投稿の cron が拾える体裁**で Gmail 下書きにする。cron は `scripts/post_from_email.sh`（`scripts/run_xlong_post.sh` 経由）が、件名キーワード `【X長文】` で未処理メールを検索し、本文の `[投稿文]…[/投稿文]` を投稿文として、添付画像（PNG）を画像として X に投稿し、`[リプ]…[/リプ]` があれば**本体投稿直後にセルフリプとして自動投稿**、`[note_url]…[/note_url]` の URL は outputs シート F列（note_url）に記録する仕組み（体裁は `/draft_xstory` STEP 6 に準拠）。
-    - まず本文を一時ファイルに書き出す（`[投稿文]` には **本編＝`output/index.md` の「## 本編」（末尾ハッシュタグ込み）** を入れる）：
-      ```
-      [note_url]
-      （該当 note 記事の公開URL。モードAで未作成なら空欄）
-      [/note_url]
-
-      [投稿文]
-      （本編。末尾ハッシュタグ込み）
-      [/投稿文]
-
-      [リプ]
-      （セルフリプ文面。note URL 込み。モードB/C＝URL確定済みは必ず入れる。モードA＝未確定はこのブロックごと省略）
-      [/リプ]
-      ```
-    - `scripts/create_gmail_draft.sh`（gws CLI・添付対応）で下書きを作成する。サムネは `--attach` で必ず添付される。**gws の `--attach` はカレントディレクトリ内のファイルしか受け付けない**ため、**投稿フォルダに `cd` してから相対パスで渡す**：
+14. **postcal に下書きを作る（予約ファイル）**: 確定した本編・セルフリプ・添付画像を、予約ファイルにして master へ push する。postcal（`https://post.usephys.net/`）が 10 分ごとに取り込み、**下書き**として登録する。よーんが画面で確認して「投稿予約」を押すと、その枠の cron が投稿する（X への投稿はここでは行わない）。2026-12-19 に Gmail 下書き（件名 `【X長文】`）から切り替えた。
+    - **先に手順15（Drive へのアップロード）を済ませる。** 投稿フォルダの画像は git に入れないので、画像は Drive のファイル ID で postcal に渡す。ID は次で調べる（読み取りのみ）：
       ```bash
-      cd {投稿フォルダ}
-      bash $(git rev-parse --show-toplevel)/scripts/create_gmail_draft.sh \
-        --to useakat@gmail.com \
-        --subject "【X長文】$(TZ=Asia/Tokyo date '+%Y%m%d %H:%M:%S') の原稿ができました" \
-        --body-file /tmp/w001_xstory_body.txt \
-        --attach output/thumbnail.png
+      bash scripts/drive_find_id.sh 1ZXvs-h0GngSsCOwX6fbB0rBsqO-jUaOW "YYYYMMDD_[topic]/output/thumbnail.png"
       ```
-    - 投稿時間帯: よーんが送信前（または受信箱に届いた後）に Gmail ラベル `6時投稿` / `12時投稿` / `17時投稿` / `20時投稿` を付けると、件名に関わらずその枠の cron だけが投稿する（複数可。任意。生成側は付けない。無ければ従来どおり件名の枠）。
-    - 成功判定は `✓ 下書き作成完了 (id: …)` が返ること。**gws Gmail が認証エラー（Precondition）の場合は gws を再認証してから実行する**（`scripts/gws_auth.sh` / ブラウザ認証）。**セルフリプ（2投稿目）は、note URL 確定済み（モードB/C）なら `[リプ]` タグで cron が本体投稿直後に自動投稿する。モードA（URL未確定）のみ `[リプ]` を省略し、note 公開後に手動で投稿する。**
+    - 予約ファイルを `outputs/scheduled-posts/w001/YYYYMMDD_HHMMSS_<短い題>.md` に作る（時刻は JST）。形式は z01・販促と同じ：
+      ```markdown
+      ---
+      uid: <python3 -c "import uuid; print(uuid.uuid4().hex)" の出力>
+      project: w001
+      what_id: W001
+      kind: long
+      threads_enabled: true
+      drive_images: <手順15で上げた output/thumbnail.png の Drive ファイル ID>
+      note_url: "<該当 note 記事の公開 URL。無ければ行ごと省く>"
+      session_url: <このセッションの URL（https://claude.ai/code/session_…）。分からなければ行ごと省く>
+      source: "<noteNeta[行番号] または 元にした記事フォルダ>"
+      topic: "<題材を一言で>"
+      created: "YYYY-MM-DD HH:MM:SS JST"
+      ---
+
+      ## 投稿文
+
+      （本編。末尾ハッシュタグ込み）
+
+      ## セルフリプ
+
+      （セルフリプ文面。note URL 込み。無ければ「なし」）
+
+      ## 記録
+
+      - （モード・採用フック・実施したチェック・画像の出典など、あとで見て分かるメモ）
+      ```
+    - **仮の投稿枠**: 何も書かなければ、長文の既定の枠（月曜 17 時・金曜 17 時）のうち、今日以降でいちばん近い空き枠に入る。日時を決めたいときだけ、front-matter に `post_date: YYYY-MM-DD` と `slot: 6|12|17|20` を**両方**書く。指定した枠が埋まっていると登録されない（勝手に別の枠へは動かない）ので、先に空きを確かめる。
+    - **画像**: `drive_images` は空白区切りで 4 枚まで。png / jpg / gif（5MB まで）。取り込みは一度だけで、画面で外した画像は戻らない。Drive に上げられない環境では `drive_images` の行を省き、よーんが編集画面で画像を付ける。
+    - **セルフリプ**: note URL が未確定（モードA）のときは「なし」と書き、note 公開後に画面で足すか手動で投稿する。
+    - 予約ファイルを commit して master に push する（`git add` は予約ファイルだけを指定する）。取り込みを待たずに確かめたいときは、postcal のカレンダーの「更新」ボタンを押す。
+    - 成功判定は、`logs/postcal_import.log` に `下書き登録 #N（仮枠 … / long→W001 / …）` が出て、画面に下書きが見えること。画像を指定したときは、下書きに画像が付いていることも確かめる。
+    - 下書きは、画面で編集されるまでは予約ファイルの変更が反映される。「投稿予約」を押したあとの修正は画面から行う。
 14.5. **フック型の記録**: `draft/hook-candidates.md` の「## 決定」で採用した型（`style/hook-patterns.md` の①〜⑤。複合は主たる型を1つ）を `logs/hook_records.csv` に1行追記する。形式: `日付(JST),W001,{①〜⑤+短縮名 例:①逆説},{本編の冒頭15字},{モードとネタ 例:noteNeta[9]},,{謎},{自分事}`（冒頭15字は本編の先頭15文字そのまま・半角カンマは含めない。週次振り返りが X投稿一覧の本文と突合するキー）。謎=「あり・{答えを知りたくなる問いを一言}」/「なし」、自分事=「あり・{読者の生活との接点を一言}」/「なし」（制作時の自己申告・半角カンマ不可。2026-09-21 追加）。追記は投稿フォルダの通常コミットに含める。
-15. **投稿フォルダを Drive へアップロード** — 投稿フォルダ `projects/w001/YYYYMMDD_[topic]/` を丸ごと `bash scripts/drive_put_folder.sh projects/w001/YYYYMMDD_[topic] 1ZXvs-h0GngSsCOwX6fbB0rBsqO-jUaOW` で Drive `xClaude/projects/w001` 配下にアップロードする（画像含む・フォルダ構造を再現・同名は更新される冪等動作。w003 spec のフロー11 と同方式）。
+15. **投稿フォルダを Drive へアップロード**（**手順14の前に行う**。予約ファイルに画像の Drive ファイル ID を書くため） — 投稿フォルダ `projects/w001/YYYYMMDD_[topic]/` を丸ごと `bash scripts/drive_put_folder.sh projects/w001/YYYYMMDD_[topic] 1ZXvs-h0GngSsCOwX6fbB0rBsqO-jUaOW` で Drive `xClaude/projects/w001` 配下にアップロードする（画像含む・フォルダ構造を再現・同名は更新される冪等動作。w003 spec のフロー11 と同方式）。
 
 ### その他
 - **Threads 転載時の分割（2026-10-11 追加）**: 本編を Threads に転載するときは、500字で機械的に切らず、**転換の合図（「ここからが熱すぎる。」「ただし、代償があった。」等）の直後で1投稿目を終える**。合図の直後で切れると1投稿目がクリフハンガーになり、2投稿目へ流れる（2026-10-09 のニューホライズンズ転載: views 35,469 で Threads 全投稿の1位、2位の2.6倍。フォロワー 77→120）。実装: `scripts/make_threads_draft.py` が500字超の本文に分割マーカー行「=====」を自動挿入する（1投稿目が500字以内に収まる段落境界のうち、直前が15字以下の1行段落＝合図である最も後ろの境界。該当なしなら挿入せず自動分割に任せる）。`scripts/post_threads.py` はマーカー行で必ず切り、マーカー自体は投稿しない。自動で選んだ位置が合わなければ Gmail 下書き上でマーカー行を手で動かす。同時にセルフリプは note リンク入りを優先して取り込む（2026-10-11 実装）。
@@ -211,9 +224,9 @@ note を読みたくなる導入1文と [note URL]
 - （モードA）使用したネタの `noteNeta` シート L列が「使用済み」に更新されている
 - 添付画像が `output/thumbnail.png`（16:9）にあり、`thumbnail/design-brief.md` のレビュー基準を満たしている（文字・ロゴなし／本文の解決手段と結末が写っていない／機体形状が参照写真と矛盾しない）
 - 参照画像の出典・用途・除外理由が `thumbnail/reference/SOURCES.md` に記録され、**題材の年代と写真の年代が一致している**
-- X投稿用 Gmail 下書きが作成されている（件名 `【X長文】…`、本文に `[投稿文]…[/投稿文]`＝本編、`scripts/create_gmail_draft.sh --attach` で `output/thumbnail.png` を添付済み）
-- **（モードB）** `[note_url]` タグに note の公開URLが入っている（note投稿一覧シートから取得）
-- **（モードB/C）** セルフリプが実URL入りで `[リプ]…[/リプ]` タグに入っている（cron が本体投稿直後に自動投稿する）
+- postcal に下書きが登録されている（予約ファイル `outputs/scheduled-posts/w001/*.md` が master に push され、`logs/postcal_import.log` に `下書き登録 #N（… long→W001 …）` が出ている。画像を指定したときは下書きに画像が付いている）
+- **（モードB）** 予約ファイルの front-matter `note_url` に note の公開URLが入っている（note投稿一覧シートから取得）
+- **（モードB/C）** セルフリプが実URL入りで予約ファイルの `## セルフリプ` に入っている（cron が本体投稿直後に自動投稿する）
 - **（モードB）** フォーカス・フックが過去の同一 note_url 販促投稿と重複していない（【過去フォーカス】と別の場面・切り口）
 - **（モードB）** 「売りの温存」で確定した核（課金壁以降の payoff）が本編に書かれていない
 - note 誘導が本編に入っておらず、セルフリプ定型で分離されている
