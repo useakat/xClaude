@@ -25,7 +25,7 @@ import os
 import sys
 import requests
 
-DRIVE_UUID = "960819bd-d145-4f2b-ad5c-e521cc86112e"
+DRIVE_UUID = "Google_Drive"
 DEFAULT_FOLDER_ID = "1j58LBOYgjiOf1RAGdwFcrQSmVKiT00BP"
 
 
@@ -75,10 +75,11 @@ def upload(drive_url, headers, local_file, folder_id):
     print(f"アップロード中: {filename} ({mime_type})", file=sys.stderr)
 
     result = drive_call(drive_url, headers, "create_file", {
-        "name": filename,
-        "content": content_b64,
-        "mimeType": mime_type,
-        "parents": [folder_id],
+        "title": filename,
+        "base64Content": content_b64,
+        "contentMimeType": mime_type,
+        "parentId": folder_id,
+        "disableConversionToGoogleType": True,
     })
 
     file_id = result.get("id") or result.get("fileId")
