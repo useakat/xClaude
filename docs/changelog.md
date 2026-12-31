@@ -7,6 +7,11 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 
 ---
 
+## 2026-12-31
+
+- **postcal の取り込みで、長文の予約を月・金 17:00 の枠に入れ、Drive の画像を添付できるようにする** — `kind: long` は月曜・金曜 17 時のいちばん近い空き枠へ。front-matter の `drive_images` に Drive のファイル ID を書くと、取り込み時に画像を取ってきて添付する（png・jpg・gif、合計 4 枚まで。取得できない画像は飛ばす）。[→報告書](../reports/20261231_postcal_import_long_slot_drive_images/)
+- **drivemcp_put_remote.sh を、いまの Drive MCP の接続名と引数名に合わせる** — 接続名を `Google_Drive` にし、`create_file` の引数を `title`・`base64Content`・`contentMimeType`・`parentId` に変え、Google 形式への変換を止めた。[→報告書](../reports/20261231_drivemcp_put_remote_fix/)
+
 ## 2026-12-30
 
 - **postcal のタスクの「待ち」の列の名前を「保留」に変える** — 列の見出し・移動ボタン・状態のプルダウン・クライアントの表示を「保留」にした。内部の名前（`waiting`）は変えていないので、保存済みのタスクと API の指定には影響しない。[→報告書](../reports/20261230_postcal_task_rename_waiting_to_hold/)
