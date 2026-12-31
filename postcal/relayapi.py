@@ -8,15 +8,17 @@ public_paths）をそのまま使うため。認証は NotebookLM 中継と同�
   POST /api/nb/doc         {"action": "create", "title": "..."}   → {"id", "url"}
                            {"action": "export", "id": "..."}      → {"markdown"}
   POST /api/nb/note-draft  {"title", "markdown", "note_id"?, "eyecatch_b64"?} → send_note_draft.py の結果 JSON
-  POST /api/nb/drive-folder {"parent_id", "folder", "files": [{"path", "b64"}]} → {"uploaded": 件数}
-                           記事フォルダを scripts/drive_put_folder.sh で Drive にアップロードする（2026-12-12）
+  POST /api/nb/drive-folder {"parent_id", "folder", "files": [{"path", "b64"}]}
+                           → {"uploaded": 件数, "project", "folder", "files": {"相対パス": "file_id"}}
+                           記事フォルダを scripts/drive_put_folder.sh で Drive にアップロードする（2026-12-12）。
+                           files（上げたファイルの ID）は、W001 の予約ファイルの drive_images に使う（2026-12-31）
 
 トークンが漏れたときの被害を小さくするための制限:
 - 取得（export）できるのは、この中継で作ったドキュメントだけ（data/relay_docs.json に ID を控える）。
   Drive のほかのファイルは読めない。ドキュメントへの書き込み・削除はできない。
 - note は下書きの作成・上書きだけ（公開はできない）。上書きできるのは、この中継で作った下書きだけ。
-- Drive フォルダは書き込み専用（読み出しはできない）。書き込める先は DRIVE_PARENTS の親フォルダ（W009）の配下だけ。
-  フォルダ名・パス・拡張子・大きさを下の定数で制限する。
+- Drive フォルダは書き込み専用（読み出しはできない）。書き込める先は DRIVE_PARENTS の親フォルダ（W009・W001）の配下だけ。
+  フォルダ名（親フォルダごとの形式）・パス・拡張子・大きさを下の定数で制限する。返すのは、いま上げたファイルの ID だけ。
 """
 import base64
 import json
@@ -46,10 +48,15 @@ MAX_EYECATCH = 8 * 1024 * 1024  # バイト（復号後）
 MAX_REGISTRY = 500              # 控える ID の上限（古いものから落とす）
 LOCAL_IMAGE_RE = re.compile(r"^!\[[^\]]*\]\((?!https?://)[^)]+\)\s*$", re.M)
 
-# Drive フォルダ中継：書き込める親フォルダ（Drive の xClaude/projects/w009）。ほかの親は拒否する
-DRIVE_PARENTS = {"1vrm_HJ_PflZit1QKrNvbJGGYjNAeMzwh": "w009"}
+# Drive フォルダ中継：書き込める親フォルダ（Drive の xClaude/projects/w009・w001）と、その下の記事フォルダ名の形式。
+# ほかの親は拒否する。W001 の投稿フォルダ名は「YYYYMMDD_日本語の題」（2026-12-31 追加）。
+# 引用符・バックスラッシュ・制御文字は、drive_put_folder.sh が Drive の検索条件に名前を埋め込むため許さない
+DRIVE_PARENTS = {
+    "1vrm_HJ_PflZit1QKrNvbJGGYjNAeMzwh": ("w009", re.compile(r"^\d{4}-\d{2}-\d{2}_[A-Za-z0-9][A-Za-z0-9-]{0,14}$")),
+    "1ZXvs-h0GngSsCOwX6fbB0rBsqO-jUaOW": ("w001", re.compile(r"^\d{8}_[^/\\'\"\x00-\x1f\x7f]{1,40}$")),
+}
 DRIVE_PUT_FOLDER = os.path.join(REPO_ROOT, "scripts", "drive_put_folder.sh")
-FOLDER_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_[A-Za-z0-9][A-Za-z0-9-]{0,14}$")
+FILE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{20,80}$")
 PATH_PART_RE = re.compile(r"^[A-Za-z0-9._\-]+$")
 DRIVE_EXTS = {".md", ".png", ".jpg", ".jpeg", ".txt", ".json"}
 MAX_FILES = 200
@@ -172,7 +179,8 @@ def _drive_folder(body: dict):
     files = body.get("files")
     if parent not in DRIVE_PARENTS:
         return {"error": "parent folder not allowed"}, 403
-    if not isinstance(folder, str) or not FOLDER_RE.match(folder):
+    project, folder_re = DRIVE_PARENTS[parent]
+    if not isinstance(folder, str) or not folder_re.match(folder):
         return {"error": "invalid folder name"}, 400
     if not isinstance(files, list) or not files or len(files) > MAX_FILES:
         return {"error": "invalid files"}, 400
@@ -205,7 +213,13 @@ def _drive_folder(body: dict):
                            timeout=540, cwd=REPO_ROOT, env=_env())
     if r.returncode != 0:
         return {"error": "upload failed", "detail": (r.stderr or "")[-300:]}, 502
-    return {"uploaded": len(decoded), "project": DRIVE_PARENTS[parent], "folder": folder}, 200
+    sent = {"/".join(parts) for parts, _ in decoded}
+    ids = {}
+    for line in (r.stdout or "").splitlines():   # 「相対パス<TAB>file_id」（drive_put_folder.sh の標準出力）
+        path, _, fid = line.partition("\t")
+        if path in sent and FILE_ID_RE.match(fid):
+            ids[path] = fid
+    return {"uploaded": len(decoded), "project": project, "folder": folder, "files": ids}, 200
 
 
 async def _handle(request: Request, fn):

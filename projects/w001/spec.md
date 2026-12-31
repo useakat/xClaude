@@ -152,10 +152,7 @@ note を読みたくなる導入1文と [note URL]
 12. **保存**: 本編・セルフリプ・ハッシュタグを `output/index.md` に保存する。
 13. **ネタのステータス更新（モードAのみ）**: 使用した【選定ネタ】の L列を「使用済み」に更新する（`sheets_update_values`、対象は【行番号】の L列）。
 14. **postcal に下書きを作る（予約ファイル）**: 確定した本編・セルフリプ・添付画像を、予約ファイルにして master へ push する。postcal（`https://post.usephys.net/`）が 10 分ごとに取り込み、**下書き**として登録する。よーんが画面で確認して「投稿予約」を押すと、その枠の cron が投稿する（X への投稿はここでは行わない）。2026-12-19 に Gmail 下書き（件名 `【X長文】`）から切り替えた。
-    - **先に手順15（Drive へのアップロード）を済ませる。** 投稿フォルダの画像は git に入れないので、画像は Drive のファイル ID で postcal に渡す。ID は次で調べる（読み取りのみ）：
-      ```bash
-      bash scripts/drive_find_id.sh 1ZXvs-h0GngSsCOwX6fbB0rBsqO-jUaOW "YYYYMMDD_[topic]/output/thumbnail.png"
-      ```
+    - **先に手順15（Drive へのアップロード）を済ませる。** 投稿フォルダの画像は git に入れないので、画像は Drive のファイル ID で postcal に渡す。ID は手順15の標準出力（1ファイル1行の「相対パス<TAB>file_id」）の `output/thumbnail.png` の行から取る。VPS でもクラウドでも同じ形で出る。
     - 予約ファイルを `outputs/scheduled-posts/w001/YYYYMMDD_HHMMSS_<短い題>.md` に作る（時刻は JST）。形式は z01・販促と同じ：
       ```markdown
       ---
@@ -191,7 +188,12 @@ note を読みたくなる導入1文と [note URL]
     - 成功判定は、`logs/postcal_import.log` に `下書き登録 #N（仮枠 … / long→W001 / …）` が出て、画面に下書きが見えること。画像を指定したときは、下書きに画像が付いていることも確かめる。
     - 下書きは、画面で編集されるまでは予約ファイルの変更が反映される。「投稿予約」を押したあとの修正は画面から行う。
 14.5. **フック型の記録**: `draft/hook-candidates.md` の「## 決定」で採用した型（`style/hook-patterns.md` の①〜⑤。複合は主たる型を1つ）を `logs/hook_records.csv` に1行追記する。形式: `日付(JST),W001,{①〜⑤+短縮名 例:①逆説},{本編の冒頭15字},{モードとネタ 例:noteNeta[9]},,{謎},{自分事}`（冒頭15字は本編の先頭15文字そのまま・半角カンマは含めない。週次振り返りが X投稿一覧の本文と突合するキー）。謎=「あり・{答えを知りたくなる問いを一言}」/「なし」、自分事=「あり・{読者の生活との接点を一言}」/「なし」（制作時の自己申告・半角カンマ不可。2026-09-21 追加）。追記は投稿フォルダの通常コミットに含める。
-15. **投稿フォルダを Drive へアップロード**（**手順14の前に行う**。予約ファイルに画像の Drive ファイル ID を書くため） — 投稿フォルダ `projects/w001/YYYYMMDD_[topic]/` を丸ごと `bash scripts/drive_put_folder.sh projects/w001/YYYYMMDD_[topic] 1ZXvs-h0GngSsCOwX6fbB0rBsqO-jUaOW` で Drive `xClaude/projects/w001` 配下にアップロードする（画像含む・フォルダ構造を再現・同名は更新される冪等動作。w003 spec のフロー11 と同方式）。
+15. **投稿フォルダを Drive へアップロード**（**手順14の前に行う**。予約ファイルに画像の Drive ファイル ID を書くため） — 投稿フォルダ `projects/w001/YYYYMMDD_[topic]/` を丸ごと Drive `xClaude/projects/w001` 配下にアップロードする（画像含む・フォルダ構造を再現・同名は更新される冪等動作。w003 spec のフロー11 と同方式）。
+    ```bash
+    bash scripts/drive_put_folder.sh projects/w001/YYYYMMDD_[topic] 1ZXvs-h0GngSsCOwX6fbB0rBsqO-jUaOW | tee /tmp/w001_drive_ids.tsv
+    grep -P '^output/thumbnail\.png\t' /tmp/w001_drive_ids.tsv | cut -f2   # → drive_images に書く ID
+    ```
+    - クラウドのセッションでも同じコマンドで動く（gws の認証が無いので、VPS の postcal の中継 `/api/nb/drive-folder` に自動で切り替わる）。中継の制限：フォルダ名は `YYYYMMDD_<題>`（引用符・`/` は不可）、フォルダ内のファイル名は英数字と `._-` だけ、拡張子は md・png・jpg・txt・json、全体 24MB・200 ファイルまで。制限に当たって上げられないときは、予約ファイルの `drive_images` の行を省く（よーんが編集画面で画像を付ける）。
 
 ### その他
 - **Threads 転載時の分割（2026-10-11 追加）**: 本編を Threads に転載するときは、500字で機械的に切らず、**転換の合図（「ここからが熱すぎる。」「ただし、代償があった。」等）の直後で1投稿目を終える**。合図の直後で切れると1投稿目がクリフハンガーになり、2投稿目へ流れる（2026-10-09 のニューホライズンズ転載: views 35,469 で Threads 全投稿の1位、2位の2.6倍。フォロワー 77→120）。実装: `scripts/make_threads_draft.py` が500字超の本文に分割マーカー行「=====」を自動挿入する（1投稿目が500字以内に収まる段落境界のうち、直前が15字以下の1行段落＝合図である最も後ろの境界。該当なしなら挿入せず自動分割に任せる）。`scripts/post_threads.py` はマーカー行で必ず切り、マーカー自体は投稿しない。自動で選んだ位置が合わなければ Gmail 下書き上でマーカー行を手で動かす。同時にセルフリプは note リンク入りを優先して取り込む（2026-10-11 実装）。

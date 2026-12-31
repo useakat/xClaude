@@ -3,6 +3,8 @@
 # ローカルフォルダを Drive に再帰アップロードする（サブフォルダ構造を再現）。
 # 同名のサブフォルダ/ファイルが既にあれば再利用・更新する（idempotent）。
 # ファイル単位のアップロードは drive_put.sh に委譲する。
+# 標準出力: 上げたファイルごとに「フォルダ内の相対パス<TAB>file_id」を1行（例: output/thumbnail.png<TAB>1AbC…）。
+#   postcal の予約ファイルの drive_images に画像の ID を書くために使う（projects/w001/spec.md・2026-12-31）。
 export PATH="/home/useakat/.npm-global/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
 
 set -euo pipefail
@@ -60,16 +62,17 @@ print(json.dumps({'name': name, 'mimeType': 'application/vnd.google-apps.folder'
 
 # local_dir を parent_id の下に再帰アップロード
 upload_dir() {
-  local dir="$1" parent="$2" fid entry
+  local dir="$1" parent="$2" rel="${3:-}" fid entry out
   fid=$(get_or_create_folder "$(basename "$dir")" "$parent")
   [ -n "$fid" ] || { echo "エラー: フォルダID取得失敗: $dir" >&2; return 1; }
 
   shopt -s nullglob dotglob
   for entry in "$dir"/*; do
     if [ -d "$entry" ]; then
-      upload_dir "$entry" "$fid"
+      upload_dir "$entry" "$fid" "${rel}$(basename "$entry")/"
     elif [ -f "$entry" ]; then
-      bash "$SCRIPT_DIR/drive_put.sh" "$entry" "$fid" >/dev/null
+      out=$(bash "$SCRIPT_DIR/drive_put.sh" "$entry" "$fid")
+      printf '%s\t%s\n' "${rel}$(basename "$entry")" "${out%%$'\t'*}"
       echo "  ✓ $(basename "$entry")" >&2
     fi
   done

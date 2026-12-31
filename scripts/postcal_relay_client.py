@@ -11,7 +11,8 @@
   postcal_relay_client.py doc-export <file-id|URL> <出力先>   → ファイルに保存
   postcal_relay_client.py note-draft "<タイトル>" [--base-dir DIR] [--eyecatch PATH] [--note-id ID] < 本文.md
                                                              → 結果の JSON（画像の失敗は終了コード 2）
-  postcal_relay_client.py drive-folder <記事フォルダ> <親フォルダID>   → Drive に記事フォルダを丸ごと上げる（W009 配下のみ）
+  postcal_relay_client.py drive-folder <記事フォルダ> <親フォルダID>   → Drive に記事フォルダを丸ごと上げる（W009・W001 配下のみ）
+                                                             標準出力は drive_put_folder.sh と同じ「相対パス<TAB>file_id」
 環境変数: NOTEBOOKLM_RELAY_URL / NOTEBOOKLM_RELAY_TOKEN（NotebookLM 中継と共通）
 制限: 取得できるのは中継で作ったドキュメントだけ。note は本文中のローカル画像に未対応（サムネイルのみ）。
 依存: 標準ライブラリのみ。
@@ -84,6 +85,8 @@ def main() -> int:
             res = _call("/api/nb/drive-folder",
                         {"parent_id": args.parent_id, "folder": os.path.basename(root), "files": files},
                         timeout=DRIVE_HTTP_TIMEOUT)
+            for path, fid in sorted((res.get("files") or {}).items()):
+                print(f"{path}\t{fid}")
             print(f"=== Drive アップロード完了（中継経由）: {res.get('folder')} {res.get('uploaded')} ファイル ===",
                   file=sys.stderr)
             return 0

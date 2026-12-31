@@ -113,7 +113,7 @@ W002 と同じ 2 段階運用（`../w002/spec.md`「参考情報の書式（2段
    ```
    - 記事フォルダの画像は git にコミットしない（`.gitignore`）ので、サムネイルなどの画像を残す先はこの Drive になる。サムネイルを作り直した・本文を直したときも、同じコマンドで更新する
    - `1vrm_…` は Drive の `xClaude/projects/w009` フォルダの ID（2026-12-12 作成）
-   - クラウドのセッションでも同じコマンドで動く。`gws` の認証が無いので、`drive_put_folder.sh` が VPS の postcal の中継（`/api/nb/drive-folder`）に自動で切り替える。**書き込める先は `xClaude/projects/w009` 配下だけ**（ほかの親フォルダ ID は拒否される）。拡張子は md・png・jpg・txt・json、全体 24MB・200 ファイルまで
+   - クラウドのセッションでも同じコマンドで動く。`gws` の認証が無いので、`drive_put_folder.sh` が VPS の postcal の中継（`/api/nb/drive-folder`）に自動で切り替える。**書き込める先は `xClaude/projects/w009`・`xClaude/projects/w001` 配下だけ**（ほかの親フォルダ ID は拒否される）。拡張子は md・png・jpg・txt・json、全体 24MB・200 ファイルまで
 
 ### チェック結果の出し方（手順 5〜7 共通）
 
