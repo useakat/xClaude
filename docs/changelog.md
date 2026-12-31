@@ -11,6 +11,7 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 
 - **postcal の取り込みで、長文の予約を月・金 17:00 の枠に入れ、Drive の画像を添付できるようにする** — `kind: long` は月曜・金曜 17 時のいちばん近い空き枠へ。front-matter の `drive_images` に Drive のファイル ID を書くと、取り込み時に画像を取ってきて添付する（png・jpg・gif、合計 4 枚まで。取得できない画像は飛ばす）。[→報告書](../reports/20261231_postcal_import_long_slot_drive_images/)
 - **drivemcp_put_remote.sh を、いまの Drive MCP の接続名と引数名に合わせる** — 接続名を `Google_Drive` にし、`create_file` の引数を `title`・`base64Content`・`contentMimeType`・`parentId` に変え、Google 形式への変換を止めた。[→報告書](../reports/20261231_drivemcp_put_remote_fix/)
+- **W001 の長文の下書きを postcal の予約ファイルに切り替え、Drive 中継で画像の ID を返す** — 手順14を Gmail から予約ファイルに変更。`drive_put_folder.sh` と中継が上げたファイルの「相対パス<TAB>ID」を返し、中継は W001 のフォルダにも書き込める。クラウドでも `drive_images` の ID が取れる。gws を使う `drive_find_id.sh` は削除。[→報告書](../reports/20261231_w001_postcal_reservation_drive_relay_ids/)
 
 ## 2026-12-30
 
