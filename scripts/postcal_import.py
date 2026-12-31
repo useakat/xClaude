@@ -27,6 +27,8 @@ systemd timer（postcal-import.timer）から定期実行され、次を行う:
 販促（kind: promo → W007）は短文パターンではなく「金曜 6:00」の最寄りの空き枠へ入れる（よーん決定 2026-11-19）。
 リライト（kind: rewrite_short|rewrite_onepoint|rewrite_long → z01r/W003r/W001r）は「毎週土曜 20:00」の最寄りの空き枠へ入れる
 （従来の Gmail 運用で 20 時枠が既定だったため踏襲。2026-11-21）。
+長文（kind: long → W001）は「月曜 17:00・金曜 17:00」の最寄りの空き枠へ入れる（週間計画 kinds.WEEKLY_PLAN の長文枠。2026-12-19）。
+front-matter に drive_images（Drive のファイル ID・空白区切り）を書くと、取り込み時に Drive から取ってきて添付する（2026-12-19）。
 front-matter に post_date（YYYY-MM-DD）と slot（6/12/17/20）を両方書いた場合は、それを優先する（新規登録時のみ有効）。
 
 投稿は一切しない（予約の登録・更新のみ）。X 投稿は既存の 4 枠 cron（post_scheduled.py）が行う。
@@ -62,6 +64,8 @@ SHORT_SLOTS = {0: [6], 1: [6, 17], 2: [6], 3: [6, 17], 4: [], 5: [6], 6: [6]}
 PROMO_SLOTS = {4: [6]}
 # リライト（kind: rewrite_*）の既定枠: 毎週土曜(5) 20 時。埋まっていれば翌週の土曜へ（よーん決定 2026-11-26）
 REWRITE_SLOTS = {5: [20]}
+# 長文（kind: long）の既定枠: 月曜(0)・金曜(4) の 17 時（kinds.WEEKLY_PLAN の長文枠。よーん決定 2026-12-19）
+LONG_SLOTS = {0: [17], 4: [17]}
 SEARCH_DAYS = 120  # 空き短文枠をこの日数先まで探す（事実上いつでも見つかる）
 
 FM_RE = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*\n", re.S)
@@ -194,6 +198,7 @@ def parse_record(path: str) -> dict | None:
         "note_url": (fm.get("note_url") or "").strip(),
         "threads_enabled": threads_enabled,
         "image_urls": [u for u in re.split(r"[\s,;]+", (fm.get("images") or "").strip()) if u],
+        "drive_images": [u for u in re.split(r"[\s,;]+", (fm.get("drive_images") or "").strip()) if u],
         "path": os.path.relpath(path, ROOT),
     }
 
@@ -241,7 +246,7 @@ def next_free_short_slot(con, after: datetime):
 
 
 def pick_slot(con, rec: dict, now: datetime):
-    """新規予約の (post_date, slot)。明示指定 > 販促の既定(金曜6時) > リライトの既定(毎日20時) > 短文パターン"""
+    """新規予約の (post_date, slot)。明示指定 > 販促の既定(金曜6時) > リライトの既定(土曜20時) > 長文の既定(月・金17時) > 短文パターン"""
     if rec.get("want_date") and rec.get("want_slot"):
         if db.slot_taken(con, rec["want_date"], rec["want_slot"], include_drafts=True):
             return None, None  # 指定枠が埋まっている（勝手に別枠へ動かさない）
@@ -250,6 +255,8 @@ def pick_slot(con, rec: dict, now: datetime):
         return next_free_slot(con, now, PROMO_SLOTS)
     if rec["kind"].startswith("rewrite"):
         return next_free_slot(con, now, REWRITE_SLOTS)
+    if rec["kind"] == "long":
+        return next_free_slot(con, now, LONG_SLOTS)
     return next_free_short_slot(con, now)
 
 
@@ -389,6 +396,55 @@ def fetch_images(urls: list) -> list:
     return media
 
 
+# ---------------- Drive の画像の添付（長文の添付画像用・2026-12-19〜）----------------
+# front-matter `drive_images:` に Drive のファイル ID（空白区切り）を書くと、取り込み時に drive_get.sh で取ってきて
+# postcal のメディアに添付する。投稿フォルダの画像は git に入れないため、Drive 経由で渡す（projects/w001/spec.md）。
+# 種類は拡張子ではなく中身の先頭バイトで判定する。取得できなかった画像は飛ばして log に残す（投稿文の登録は止めない）。
+DRIVE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{20,80}$")
+IMAGE_MAGIC = ((b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpg"), (b"GIF87a", "gif"), (b"GIF89a", "gif"))
+
+
+def fetch_drive_images(ids: list, limit: int) -> list:
+    """Drive のファイル ID の画像を postcal/data/media/<uuid>.<ext> に保存し、media 要素のリストを返す"""
+    media = []
+    for fid in ids[:max(0, limit)]:
+        if not DRIVE_ID_RE.match(fid):
+            log(f"⚠ Drive のファイル ID の形が違います: {fid}")
+            continue
+        os.makedirs(db.MEDIA_DIR, exist_ok=True)
+        tmp = os.path.join(db.MEDIA_DIR, f".drive_{uuid.uuid4().hex}.tmp")
+        try:
+            subprocess.run(["bash", os.path.join(SCRIPTS, "drive_get.sh"), fid, tmp],
+                           check=True, capture_output=True, timeout=180)
+            with open(tmp, "rb") as f:
+                head = f.read(16)
+            ext = next((e for sig, e in IMAGE_MAGIC if head.startswith(sig)), "")
+            if not ext:
+                log(f"⚠ Drive のファイルが画像（png/jpg/gif）ではありません: {fid}")
+                continue
+            size = os.path.getsize(tmp)
+            if size == 0 or size > kinds.IMAGE_EXT[ext]:
+                log(f"⚠ Drive の画像のサイズが不正です（0 または上限超え）: {fid} / {size} bytes")
+                continue
+            name = f"{uuid.uuid4().hex}.{ext}"
+            os.replace(tmp, os.path.join(db.MEDIA_DIR, name))
+            media.append({"name": name, "kind": "image", "orig": f"drive_{fid[:8]}.{ext}"})
+        except Exception as e:  # noqa: BLE001
+            log(f"⚠ Drive の画像を取得できませんでした: {fid} / {e}")
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+    return media
+
+
+def fetch_media(rec: dict) -> list:
+    """予約ファイルが指定する画像（X の公開 URL → Drive の順）を取り込む。合計は X の上限（4 枚）まで"""
+    media = fetch_images(rec["image_urls"]) if rec["image_urls"] else []
+    if rec["drive_images"]:
+        media += fetch_drive_images(rec["drive_images"], kinds.MAX_IMAGES - len(media))
+    return media
+
+
 # ---------------- メイン ----------------
 
 def upsert(con, rec: dict, state: dict, now: datetime, dry_run: bool, deleted=frozenset()) -> str:
@@ -419,9 +475,9 @@ def upsert(con, rec: dict, state: dict, now: datetime, dry_run: bool, deleted=fr
             return "locked"
         else:  # draft
             # 元投稿の画像の引き継ぎ（一度だけ。画面で外された画像は戻さない）
-            if rec["image_urls"] and not post["media"] and not st.get("images_done"):
+            if (rec["image_urls"] or rec["drive_images"]) and not post["media"] and not st.get("images_done"):
                 if not dry_run:
-                    media = fetch_images(rec["image_urls"])
+                    media = fetch_media(rec)
                     if media:
                         db.update(con, post["id"], {
                             "post_date": post["post_date"], "slot": post["slot"], "kind": post["kind"],
@@ -432,7 +488,7 @@ def upsert(con, rec: dict, state: dict, now: datetime, dry_run: bool, deleted=fr
                         })
                         post = db.get(con, post["id"])   # media は内容ハッシュに含まれないので hash は触らない
                     st["images_done"] = True
-                log(f"画像を添付 #{post['id']}（{len(rec['image_urls'])} 枚 / {rec['path']}）")
+                log(f"画像を添付 #{post['id']}（指定 {len(rec['image_urls']) + len(rec['drive_images'])} 枚 / {rec['path']}）")
             if st.get("hash") == h:
                 return "skip"
             if post_hash(post) != st.get("hash"):
@@ -467,7 +523,7 @@ def upsert(con, rec: dict, state: dict, now: datetime, dry_run: bool, deleted=fr
         ds, slot = pick_slot(con, rec, now)
         if ds is None:
             return "error"
-    media = fetch_images(rec["image_urls"]) if rec["image_urls"] else []
+    media = fetch_media(rec)
     post_id = db.create(con, {
         "post_date": ds, "slot": slot, "kind": rec["kind"], "what_id": rec["what_id"], "neta_id": rec["neta_id"],
         "session_url": rec["session_url"],
@@ -476,7 +532,7 @@ def upsert(con, rec: dict, state: dict, now: datetime, dry_run: bool, deleted=fr
         "status": "draft",   # よーんが画面で「投稿予約」を押すまで cron は拾わない
     })
     state[uid] = {"post_id": post_id, "hash": h, "file": rec["path"], "post_date": ds, "slot": slot,
-                  "images_done": bool(rec["image_urls"])}
+                  "images_done": bool(rec["image_urls"] or rec["drive_images"])}
     log(f"下書き登録 #{post_id}（仮枠 {ds} {slot}時 / {rec['kind']}→{rec['what_id']} / {rec['path']}）"
         "→ 画面で確認して「投稿予約」を押すと投稿されます")
     return "created"
