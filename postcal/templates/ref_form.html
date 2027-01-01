@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ '参考投稿 #' ~ item.id if item.id else '参考投稿を追加' }} — postcal{% endblock %}
+{% block body %}
+<div class="month-nav"><h1>{{ '参考投稿 #' ~ item.id if item.id else '参考投稿を追加' }}</h1><a href="/refs">‹ 参考投稿</a></div>
+{% if errors %}<div class="errors"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+
+<form method="post" action="{{ '/refs/' ~ item.id if item.id else '/refs' }}" class="postform" id="ref-form">
+  {% if item.id %}
+  {% if item.url %}<p><a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.url }}</a></p>{% endif %}
+  {% else %}
+  <label>URL <small>（本文だけ保存するなら空でよい）</small>
+    <input type="url" name="url" value="{{ item.url }}" maxlength="2000" class="wide"></label>
+  {% endif %}
+  <label>投稿者 <small>（任意）</small>
+    <input type="text" name="author" value="{{ item.author }}" maxlength="100" class="wide"></label>
+  <label>本文 <small>{{ '' if item.id else '（X の URL なら、空のままで自動で取ります。長文は途中で切れることがあるので、そのときは貼ってください）' }}</small>
+    <textarea name="text" rows="12" maxlength="{{ max_text }}">{{ item.text }}</textarea>
+  </label>
+  <label>参考になる点 <small>（任意。どこを真似したいか）</small>
+    <textarea name="note" rows="3" maxlength="2000">{{ item.note }}</textarea>
+  </label>
+  <fieldset>
+    <legend>タグ</legend>
+    <div class="read-tags">
+      {% for t in known %}<label class="read-check"><input type="checkbox" name="tag" value="{{ t }}" {% if t in item.tags %}checked{% endif %}> {{ t }}</label>{% endfor %}
+    </div>
+    <label>新しいタグ <small>（空白で区切る）</small> <input type="text" name="new_tags" value=""></label>
+  </fieldset>
+  <div class="actions">
+    <button type="submit" class="btn primary">{{ '保存' if item.id else '追加' }}</button>
+    <a class="btn" href="/refs">戻る</a>
+  </div>
+</form>
+
+{% if item.id %}
+<p class="muted"><small>追加: {{ item.created_at }}（{{ item.source or '—' }}）</small></p>
+<form method="post" action="/refs/{{ item.id }}/delete" class="danger" onsubmit="return confirm('この参考投稿を削除しますか？')">
+  <button type="submit" class="btn danger">削除</button>
+</form>
+{% endif %}
+{% endblock %}

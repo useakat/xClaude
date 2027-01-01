@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}参考投稿 — postcal{% endblock %}
+{% block body %}
+{% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+<div class="month-nav"><h1>参考投稿 <small class="muted">{{ rows|length }}{% if tag or q %} / {{ total }}{% endif %}</small></h1>
+  <a class="btn primary" href="/refs/new{% if tag %}?tag={{ tag|urlencode }}{% endif %}">＋ 投稿</a></div>
+
+<form method="post" action="/refs" class="read-quick">
+  <input type="url" name="url" placeholder="X の投稿の URL を貼って追加（本文を自動で取ります）" required maxlength="2000">
+  {% if tag %}<input type="hidden" name="tag" value="{{ tag }}">{% endif %}
+  <button class="btn" type="submit">追加{% if tag %}（{{ tag }}）{% endif %}</button>
+</form>
+
+<div class="read-bar">
+  <div class="read-tags">
+    <a class="btn small{% if not tag %} on{% endif %}" href="/refs{% if q %}?q={{ q|urlencode }}{% endif %}">すべて {{ total }}</a>
+    {% for t, n in tags.items() %}<a class="btn small{% if tag == t %} on{% endif %}" href="/refs?tag={{ t|urlencode }}{% if q %}&q={{ q|urlencode }}{% endif %}">{{ t }} {{ n }}</a>{% endfor %}
+  </div>
+  <form method="get" action="/refs" class="ref-search">
+    {% if tag %}<input type="hidden" name="tag" value="{{ tag }}">{% endif %}
+    <input type="search" name="q" value="{{ q }}" placeholder="本文・投稿者・メモを検索" maxlength="100">
+    <button class="btn small" type="submit">検索</button>
+  </form>
+</div>
+
+{% if not rows %}
+<p class="muted">{{ '条件に合う投稿はありません。' if tag or q else 'まだありません。X の投稿の URL を貼って追加してください。' }}</p>
+{% else %}
+<div class="ref-copybar">
+  <button class="btn small" type="button" id="ref-copy">エージェント用にコピー</button>
+  <small class="muted" id="ref-copy-note">チェックした投稿（なければ表示中の {{ rows|length }} 件すべて）を Markdown でコピーします</small>
+</div>
+<textarea id="ref-copy-out" rows="6" readonly hidden></textarea>
+<div class="ref-list">
+  {% for r in rows %}
+  <article class="ref-card">
+    <div class="ref-head">
+      <label class="read-check"><input type="checkbox" class="ref-pick"> <b>{{ r.author or '（投稿者なし）' }}</b></label>
+      <small class="muted">#{{ r.id }}・{{ r.created_at[:10] }}</small>
+    </div>
+    <div class="ref-text{% if r.text|length > 400 %} long{% endif %}">{{ r.text or '（本文なし）' }}</div>
+    {% if r.text|length > 400 %}<button class="btn small ref-more" type="button">全文を表示（{{ r.text|length }} 字）</button>{% endif %}
+    {% if r.note %}<div class="ref-note"><small class="muted">参考になる点</small> {{ r.note }}</div>{% endif %}
+    <div class="read-meta">
+      {% for t in r.tags %}<small class="read-tag"><a href="/refs?tag={{ t|urlencode }}">{{ t }}</a></small>{% endfor %}
+      <form method="post" action="/refs/{{ r.id }}/delete" class="read-actions ref-actions" onsubmit="return confirm('この参考投稿を削除しますか？')">
+        <input type="hidden" name="back_tag" value="{{ tag }}">
+        {% if r.url %}<a class="btn small" href="{{ r.url }}" target="_blank" rel="noopener noreferrer">元の投稿</a>{% endif %}
+        <a class="btn small" href="/refs/{{ r.id }}">編集</a>
+        <button class="btn small" type="submit">削除</button>
+      </form>
+    </div>
+    <textarea class="ref-md" hidden>{{ r.md }}</textarea>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}
+
+<details class="read-help">
+  <summary>ブックマークレット（開いている投稿を、全文つきで保存する）</summary>
+  <p>下のリンクをブックマークバーへドラッグします。スマホでは、適当なページをブックマークしてから、その URL を下の文字列に書き換えます。
+    X で投稿を開いた状態で押すと、URL・本文の全文・投稿者が入った追加画面が開きます（文字を選択していれば、選択した部分が本文になります）。</p>
+  <p><a class="btn small" href="{{ bookmarklet }}">参考投稿に保存</a></p>
+  <textarea readonly rows="4" onclick="this.select()">{{ bookmarklet }}</textarea>
+</details>
+{% endblock %}

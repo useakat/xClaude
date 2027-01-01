@@ -110,3 +110,49 @@ document.querySelectorAll("button[data-routine-open]").forEach(function (btn) {
     setTimeout(function () { b.disabled = true; b.textContent = "起動中…"; }, 0);
   });
 });
+
+// 参考投稿（/refs）: 長い本文の開閉
+document.querySelectorAll(".ref-more").forEach(function (btn) {
+  var label = btn.textContent;
+  btn.addEventListener("click", function () {
+    var open = btn.previousElementSibling.classList.toggle("open");
+    btn.textContent = open ? "たたむ" : label;
+  });
+});
+
+// 参考投稿: チェックした投稿（なければ表示中のすべて）を Markdown でクリップボードへ
+(function () {
+  var btn = document.getElementById("ref-copy");
+  if (!btn) return;
+  var note = document.getElementById("ref-copy-note");
+  var out = document.getElementById("ref-copy-out");
+  btn.addEventListener("click", function () {
+    var cards = Array.prototype.slice.call(document.querySelectorAll(".ref-card"));
+    var picked = cards.filter(function (c) { return c.querySelector(".ref-pick").checked; });
+    if (!picked.length) picked = cards;
+    var md = picked.map(function (c) { return c.querySelector(".ref-md").value; }).join("\n\n") + "\n";
+    function manual() {            // クリップボードに書けない環境では、文面を出して選択する
+      out.value = md; out.hidden = false; out.focus(); out.select();
+      note.textContent = picked.length + " 件を下に出しました。コピーしてください";
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(md).then(function () {
+        note.textContent = picked.length + " 件をコピーしました";
+      }, manual);
+    } else { manual(); }
+  });
+})();
+
+// 参考投稿の追加画面: ブックマークレットが URL の # 以降で渡した本文・投稿者を欄に入れる
+(function () {
+  var form = document.getElementById("ref-form");
+  if (!form || location.hash.length < 2) return;
+  try {
+    var data = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+    ["text", "author"].forEach(function (k) {
+      var el = form.elements[k];
+      if (el && !el.value && typeof data[k] === "string") el.value = data[k].slice(0, el.maxLength > 0 ? el.maxLength : 30000);
+    });
+    history.replaceState(null, "", location.pathname + location.search);
+  } catch (e) { /* 形が違う # は無視する */ }
+})();

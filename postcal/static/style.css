@@ -145,3 +145,17 @@ dialog#scrap-dialog .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top
 .read-help { margin-top: 24px; color: var(--muted); font-size: 0.9rem; }
 .read-help textarea { width:100%; font: 12px/1.4 monospace; background: var(--bg); color: var(--fg); border:1px solid var(--line); border-radius: 6px; }
 @media (max-width: 600px) { .read-list li { flex-direction:column; align-items:stretch; } .read-actions { justify-content:flex-end; } }
+
+/* 参考投稿（/refs） */
+.ref-search { display:flex; gap:6px; margin:0; }
+.ref-search input { width: 220px; max-width: 100%; padding: 3px 8px; border:1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+.ref-copybar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom: 10px; }
+#ref-copy-out { width:100%; margin-bottom: 10px; font: 12px/1.4 monospace; background: var(--bg); color: var(--fg); border:1px solid var(--line); border-radius: 6px; }
+.ref-list { display:flex; flex-direction:column; gap: 12px; }
+.ref-card { border:1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--bg); }
+.ref-head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+.ref-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
+.ref-text.long { max-height: 12em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.ref-text.long.open { max-height: none; -webkit-mask-image: none; mask-image: none; }
+.ref-note { margin: 6px 0; padding: 4px 8px; border-left: 3px solid var(--accent); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ref-actions { margin-left: auto; }
