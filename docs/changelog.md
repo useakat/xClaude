@@ -7,6 +7,11 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 
 ---
 
+## 2027-01-01
+
+- **postcal の予約済み・失敗の予約も「今すぐ投稿」できるようにする** — 下書きに戻さずにその場で投稿できる。失敗の予約では、X に出ていないかの確認を促す。[→報告書](../reports/20270101_postcal_post_now_queued_failed/)
+- **postcal の画像の上限を 20 枚にし、GIF の混在を画面で止める** — X の現在の上限に合わせた。Threads にも 20 枚まで出せる。[→報告書](../reports/20270101_postcal_images_20_gif_guard/)
+
 ## 2026-12-31
 
 - **postcal の取り込みで、長文の予約を月・金 17:00 の枠に入れ、Drive の画像を添付できるようにする** — `kind: long` は月曜・金曜 17 時のいちばん近い空き枠へ。front-matter の `drive_images` に Drive のファイル ID を書くと、取り込み時に画像を取ってきて添付する（png・jpg・gif、合計 4 枚まで。取得できない画像は飛ばす）。[→報告書](../reports/20261231_postcal_import_long_slot_drive_images/)
