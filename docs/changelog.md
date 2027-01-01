@@ -11,6 +11,7 @@ description: プロジェクトの変更履歴。各エントリに詳細報告�
 
 - **postcal の予約済み・失敗の予約も「今すぐ投稿」できるようにする** — 下書きに戻さずにその場で投稿できる。失敗の予約では、X に出ていないかの確認を促す。[→報告書](../reports/20270101_postcal_post_now_queued_failed/)
 - **postcal の画像の上限を 20 枚にし、GIF の混在を画面で止める** — X の現在の上限に合わせた。Threads にも 20 枚まで出せる。[→報告書](../reports/20270101_postcal_images_20_gif_guard/)
+- **postcal の取り込みで、VPS で増えた note-neta の検索ログを自動で送る** — 未送信の行が残ると `git pull` が止まって取り込めなくなるのを防ぐ。[→報告書](../reports/20270101_postcal_import_push_search_logs/)
 
 ## 2026-12-31
 
