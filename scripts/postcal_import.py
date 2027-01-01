@@ -438,7 +438,7 @@ def fetch_drive_images(ids: list, limit: int) -> list:
 
 
 def fetch_media(rec: dict) -> list:
-    """予約ファイルが指定する画像（X の公開 URL → Drive の順）を取り込む。合計は X の上限（4 枚）まで"""
+    """予約ファイルが指定する画像（X の公開 URL → Drive の順）を取り込む。合計は X の上限（kinds.MAX_IMAGES 枚）まで"""
     media = fetch_images(rec["image_urls"]) if rec["image_urls"] else []
     if rec["drive_images"]:
         media += fetch_drive_images(rec["drive_images"], kinds.MAX_IMAGES - len(media))

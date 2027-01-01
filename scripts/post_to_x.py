@@ -3,7 +3,7 @@
 Post text (and optional media) to X (Twitter).
 Usage:
   python3 post_to_x.py --text "投稿テキスト"
-  python3 post_to_x.py --text "投稿テキスト" --image /path/to/image.png [--image 2枚目 …]   # 最大 4 枚
+  python3 post_to_x.py --text "投稿テキスト" --image /path/to/image.png [--image 2枚目 …]   # 最大 20 枚
   python3 post_to_x.py --text "投稿テキスト" --video /path/to/video.mp4                      # 動画 1 本（画像と併用不可）
   python3 post_to_x.py --text "リプ文" --reply-to <tweet_id>
   python3 post_to_x.py --dry-run --text "テスト" --image /path/to/image.png
@@ -30,7 +30,7 @@ load_dotenv(Path(__file__).parent.parent / ".env")
 NOTE_LINK_RE = re.compile(r"https?://(?:www\.)?note\.com/takaesu7431/n/(n[0-9a-f]{10,16})(?:\?[A-Za-z0-9_=&%.\-]*)?")
 XPOST_HOST = "https://xpost.usephys.net/"
 JST = timezone(timedelta(hours=9))
-MAX_IMAGES = 4
+MAX_IMAGES = 20
 VIDEO_WAIT_MAX = 300  # 動画の処理完了待ちの上限（秒）
 
 
@@ -149,7 +149,7 @@ def post_to_x(text: str, image_paths=None, reply_to: str = None, dry_run: bool =
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--text", required=True, help="投稿テキスト")
-    parser.add_argument("--image", action="append", help="画像ファイルパス（繰り返し指定で最大 4 枚）")
+    parser.add_argument("--image", action="append", help="画像ファイルパス（繰り返し指定で最大 20 枚）")
     parser.add_argument("--video", help="動画ファイルパス（mp4/mov・1 本・画像と併用不可）")
     parser.add_argument("--reply-to", help="リプライ先のtweetID")
     parser.add_argument("--dry-run", action="store_true", help="実際には投稿しない")

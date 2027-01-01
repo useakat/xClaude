@@ -297,6 +297,9 @@ async def parse_form(request: Request, existing: dict | None):
         errors.append("画像と動画は同時に付けられません")
     if n_img > kinds.MAX_IMAGES:
         errors.append(f"画像は {kinds.MAX_IMAGES} 枚までです")
+    names = [m["name"] for m in keep] + [f.filename for f in uploads]
+    if len(names) > 1 and any(kinds.ext_of(n) == "gif" for n in names):
+        errors.append("GIF は 1 枚だけで付けてください（ほかの画像・動画と一緒には付けられません）")
     data["media"] = keep
     return data, errors, uploads
 
@@ -354,7 +357,7 @@ async def update_post(request: Request):
         action = ((await request.form()).get("action") or "").strip()
         approve = action == "approve" and existing["status"] == "draft"
         unapprove = action == "unapprove" and existing["status"] == "queued"
-        post_now = action == "post_now" and existing["status"] == "draft"
+        post_now = action == "post_now" and existing["status"] in ("draft", "queued", "failed")
         # 今すぐ投稿は枠を使わないので、仮の日時が他の予約と重なっていても止めない
         if not post_now and not errors and db.slot_taken(con, data["post_date"], data["slot"], exclude_id=post_id):
             errors.append(f"{data['post_date']} {data['slot']}時 の枠にはすでに予約があります（1 枠 1 投稿）")
@@ -463,7 +466,7 @@ async def delete_post(request: Request):
     return RedirectResponse(f"/?month={p['post_date'][:7]}&msg={quote(msg)}", status_code=303)
 
 
-# ---------------- 今すぐ投稿（下書きの「今すぐ投稿」ボタン） ----------------
+# ---------------- 今すぐ投稿（下書き・予約済み・失敗の「今すぐ投稿」ボタン） ----------------
 
 POST_NOW_SCRIPT = os.path.join(os.path.dirname(HERE), "scripts", "post_scheduled.py")
 POST_NOW_TIMEOUT = 900   # 秒。動画のアップロードと Threads 転載を含むので余裕を持たせる

@@ -96,8 +96,8 @@
     </ul>
     {% endif %}
     {% if not locked %}
-    <input type="file" name="media" multiple accept=".png,.jpg,.jpeg,.gif,.mp4,.mov">
-    <small>画像は png/jpg/gif を最大 {{ max_images }} 枚（jpg/png 5MB・gif 15MB）、または動画 mp4/mov を 1 本（512MB・{{ video_max_seconds }} 秒以内）。混在不可</small>
+    <input type="file" name="media" multiple data-max-images="{{ max_images }}" accept=".png,.jpg,.jpeg,.gif,.mp4,.mov">
+    <small>画像は png/jpg/gif を最大 {{ max_images }} 枚（jpg/png 5MB・gif 15MB。GIF は 1 枚だけ）、または動画 mp4/mov を 1 本（512MB・{{ video_max_seconds }} 秒以内）。混在不可</small>
     {% endif %}
   </fieldset>
 
@@ -108,7 +108,8 @@
     {# 先頭の submit が Enter キーの既定。action なし＝状態は変えずに保存 #}
     <button type="submit" class="btn {{ '' if post.status == 'draft' else 'primary' }}">{{ ('下書きを保存' if post.status == 'draft' else '更新') if post.id else '登録' }}</button>
     {% if post.status == 'draft' %}<button type="submit" name="action" value="approve" class="btn primary">投稿予約</button>
-    <button type="submit" name="action" value="post_now" class="btn" onclick="return confirm('今すぐ X に投稿します。取り消せません。よろしいですか？')">今すぐ投稿</button>{% endif %}
+    {% endif %}
+    {% if post.status == 'draft' or (post.id and post.status in ('queued', 'failed')) %}<button type="submit" name="action" value="post_now" class="btn" onclick="return confirm('{% if post.status == 'failed' %}X に同じ投稿が出ていないことを確認してください。{% endif %}今すぐ X に投稿します。取り消せません。よろしいですか？')">今すぐ投稿</button>{% endif %}
     {% if post.status == 'queued' and post.id %}<button type="submit" name="action" value="unapprove" class="btn">下書きに戻す</button>{% endif %}
     <a class="btn" href="/?month={{ post.post_date[:7] }}">戻る</a>
   </div>

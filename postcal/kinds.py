@@ -70,7 +70,7 @@ MB = 1024 * 1024
 # 拡張子 → 上限バイト。webp は tweepy の MIME 判定（mimetypes）が None を返して落ちるので受け付けない
 IMAGE_EXT = {"png": 5 * MB, "jpg": 5 * MB, "jpeg": 5 * MB, "gif": 15 * MB}
 VIDEO_EXT = {"mp4": 512 * MB, "mov": 512 * MB}
-MAX_IMAGES = 4          # X の 1 ツイートあたりの画像上限
+MAX_IMAGES = 20         # X の 1 ツイートあたりの画像上限
 VIDEO_MAX_SECONDS = 140  # X の動画長上限（UI の注意書きのみ。ffprobe が無いので検査しない）
 
 # メディアの公開 URL（Threads API がここから取得する）。Caddy で /m/* だけ Basic 認証を外す
