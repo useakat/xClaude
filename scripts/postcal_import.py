@@ -5,7 +5,7 @@ z01 フロー（projects/z01/spec.md STEP 6）は Gmail 下書きを作らず、
 `outputs/scheduled-posts/z01/*.md` に書いて master へ push する。このスクリプトは VPS で
 systemd timer（postcal-import.timer）から定期実行され、次を行う:
 
-  1. git pull --ff-only で最新の予約ファイルを取り込む（--no-pull で省略）
+  1. git pull --ff-only で最新の予約ファイルを取り込む（--no-pull で省略）。VPS で増えた note-neta の検索ログがあれば、併せて commit・push する
   2. outputs/scheduled-posts/**/*.md を走査し、front-matter と「## 投稿文」「## セルフリプ」を取り出す
   3. front-matter の uid をキーに postcal.db へ upsert:
        - 新規 uid → **下書き（status=draft）**として db.create()。仮の日時は週間短文パターンの
@@ -310,6 +310,68 @@ def _git(*args):
         return subprocess.CompletedProcess(["git", *args], 124, "", "timeout")
 
 
+# VPS で検索すると追記される利用記録。ここで送らないと未コミットのまま残り、クラウドの追記とぶつかって pull が止まる
+SEARCH_LOGS = ("bots/note-neta/logs/x_search_cost.csv", "bots/note-neta/logs/youtube_quota.csv")
+
+
+def _read_lines(path: str) -> list:
+    with open(os.path.join(ROOT, path), encoding="utf-8", newline="") as f:
+        return [l if l.endswith("\n") else l + "\n" for l in f]
+
+
+def pull_and_send_search_logs() -> None:
+    """git pull し、VPS で増えた検索ログの行があれば master に commit・push する。
+
+    pull の前に増えた行を控えてファイルを HEAD に戻し、pull のあとで書き足す（両側の行を残し、日時順にする）。
+    pull が失敗しても行は書き戻す。push できなければ自分のコミットだけを取り消し、次回やり直す。
+    """
+    added = {}
+    for path in SEARCH_LOGS:
+        if not _git("status", "--porcelain", "--", path).stdout.strip():
+            continue
+        base = _git("show", f"HEAD:{path}")
+        if base.returncode != 0:
+            continue
+        old = set(base.stdout.splitlines())
+        added[path] = [l for l in _read_lines(path) if l.rstrip("\r\n") not in old]
+    pulled = False
+    try:
+        if added:
+            _git("checkout", "--quiet", "HEAD", "--", *added)
+        pulled = git_pull()
+    finally:
+        for path, lines in added.items():
+            now = _read_lines(path)
+            have = {l.rstrip("\r\n") for l in now}
+            merged = now + [l for l in lines if l.rstrip("\r\n") not in have]
+            merged[1:] = sorted(merged[1:], key=lambda l: l.split(",", 1)[0])   # 1 行目は見出し
+            with open(os.path.join(ROOT, path), "w", encoding="utf-8", newline="") as f:
+                f.write("".join(merged))
+    if pulled and added:
+        _push_search_logs(list(added))
+
+
+def _push_search_logs(paths: list) -> None:
+    head = _git("rev-parse", "HEAD").stdout.strip()
+    # 他のセッションの未 push のコミットを一緒に push しないよう、origin/master と一致しているときだけ
+    if (_git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip() != "master"
+            or head != _git("rev-parse", "origin/master").stdout.strip()):
+        log("検索ログは次回送ります（ローカルが origin/master と一致していません）")
+        return
+    if not _git("status", "--porcelain", "--", *paths).stdout.strip():
+        return
+    r = _git("commit", "--quiet", "-m", "note-neta: VPS で記録した検索ログを追加", "--", *paths)
+    if r.returncode != 0:
+        log(f"⚠ 検索ログをコミットできません: {(r.stderr or r.stdout).strip()[-300:]}")
+        return
+    r = _git("push", "--quiet", "origin", "HEAD:master")
+    if r.returncode != 0:
+        _git("reset", "--quiet", "--soft", head)
+        log(f"⚠ 検索ログを push できません（次回やり直す）: {(r.stderr or r.stdout).strip()[-300:]}")
+        return
+    log("検索ログを master に push しました")
+
+
 def remove_reservation_files(paths: list):
     """画面で削除された予約のファイルを git から消し、master に commit・push する。
 
@@ -545,7 +607,7 @@ def main() -> int:
     args = ap.parse_args()
 
     if not args.no_pull and not args.dry_run:
-        git_pull()
+        pull_and_send_search_logs()
 
     files = sorted(glob.glob(os.path.join(SCHED_DIR, "**", "*.md"), recursive=True))
     if not files:
